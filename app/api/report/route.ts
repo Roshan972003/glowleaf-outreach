@@ -3,6 +3,7 @@ import { api, db } from "../../../lib/store";
 import { findBatch, latestBatch, summarize } from "../../../lib/campaigns";
 import { isTerminal } from "../../../lib/stateMachine";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a write may wait for the global lock
 
 /** One campaign at a glance, for scripts (?batch=<id>, default the newest): per-invitation outcome, escalations, the manager summary. */
 async function handler(req: Request) {
@@ -22,4 +23,4 @@ async function handler(req: Request) {
     errors: batch.errors, tokens: batch.tokens, demo: !!batch.demo, campaigns,
   });
 }
-export const GET = api(handler);
+export const GET = api(handler, { readOnly: true });

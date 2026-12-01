@@ -1,6 +1,6 @@
 import { checkSilence } from "./engine";
 import { syncInbox } from "./inboxScanner";
-import { db, exclusive, flush, hydrate, isLocked, lock, renew, unlock } from "./store";
+import { BUSY, db, exclusive, flush, hydrate, isLocked, lock, renew, unlock, withStateLock } from "./store";
 import { isTerminal } from "./stateMachine";
 
 const SIX_HOURS = 6 * 3600_000;
@@ -14,14 +14,16 @@ export async function scanOnce() {
   const token = await lock("scan", 55_000);   // only one scan at a time across all servers, so nobody is ever answered twice
   if (!token) return { ok: true, skipped: true, checked: 0, processed: 0, silenceActions: 0, more: true };
   try {
-    return await exclusive(async () => {
+    // Hold the global write lock for the whole read-modify-write; if an upload or reply is mid-flight, skip and try again in 5 s.
+    const out = await exclusive(() => withStateLock(async () => {
       await hydrate();
       const r = await syncInbox().catch((e) => ({ checked: 0, processed: 0, error: (e as Error).message }));
       const silenceActions = await checkSilence().catch(() => 0);
       db().lastScanAt = new Date().toISOString();
       await flush();
       return { ok: !("error" in r), ...r, silenceActions, more: hasWork() };
-    });
+    }, 0));
+    return out === BUSY ? { ok: true, skipped: true, checked: 0, processed: 0, silenceActions: 0, more: true } : out;
   } finally { await unlock("scan", token); }
 }
 

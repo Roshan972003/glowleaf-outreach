@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { api } from "../../../lib/store";
 import { db, save } from "../../../lib/store";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a write may wait for the global lock
 async function handler(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (!Object.keys(b).length) return NextResponse.json({ error: "Send the settings as a JSON object." }, { status: 400 }); // never wipe settings because of a bad body

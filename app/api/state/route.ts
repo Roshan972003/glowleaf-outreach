@@ -6,6 +6,7 @@ import { hasWork, kickLoop, loopRunning } from "../../../lib/scan";
 import { COOKIE, gateOn, verify } from "../../../lib/session";
 import { appOrigin, creds, isConnected, redirectUri } from "../../../lib/google";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a write may wait for the global lock
 async function handler(req: Request) {
   const { emails: allEmails, settings, google, mode, silence, audit, ignoredCount, batches } = db();
   const asked = new URL(req.url).searchParams.get("batch");
@@ -22,4 +23,4 @@ async function handler(req: Request) {
     google: { connected: isConnected(), email: google.connected_email, client_id: c.id, has_secret: !!c.secret, redirect_uri: redirectUri(req) },
   });
 }
-export const GET = api(handler);
+export const GET = api(handler, { readOnly: true });

@@ -67,9 +67,33 @@ export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   g.__chain = run.then(() => undefined, () => undefined);
   return run;
 }
-/** Wrap a route handler: each request loads the latest state first and saves once at the end. */
-export function api(h: (req: Request) => Promise<Response>) {
-  return (req: Request) => exclusive(async () => { await hydrate(); try { return await h(req); } catch (e) { return Response.json({ error: "Unexpected error: " + (e as Error).message }, { status: 500 }); } finally { await flush(); } });
+/**
+ * Run fn while holding the one global write lock, so only a single request or scan anywhere (any server instance) can change the
+ * saved data at a time. Without it two overlapping writers each save their own stale copy and one silently erases the other
+ * (e.g. an upload and the background scanner). waitMs = 0 means "skip if busy".
+ */
+export async function withStateLock<T>(fn: () => Promise<T>, waitMs = 50_000): Promise<T | typeof BUSY> {
+  const end = Date.now() + waitMs;
+  let token: string | null;
+  while (!(token = await lock("state", 90_000))) {
+    if (Date.now() >= end) return BUSY;
+    await new Promise((r) => setTimeout(r, 120 + Math.random() * 160));
+  }
+  try { return await fn(); } finally { await unlock("state", token); }
+}
+export const BUSY = Symbol("busy");
+
+/**
+ * Wrap a route handler. Writers (the default) take the global write lock, load the latest data, run, and save once. Read-only
+ * handlers just load the latest data.
+ */
+export function api(h: (req: Request) => Promise<Response>, opts: { readOnly?: boolean } = {}) {
+  const run = async (req: Request) => { await hydrate(); try { return await h(req); } catch (e) { return Response.json({ error: "Unexpected error: " + (e as Error).message }, { status: 500 }); } finally { if (!opts.readOnly) await flush(); } };
+  return (req: Request) => exclusive(async () => {
+    if (opts.readOnly) return run(req);
+    const r = await withStateLock(() => run(req));
+    return r === BUSY ? Response.json({ error: "The server is busy with another request. Please retry in a few seconds." }, { status: 503, headers: { "Retry-After": "3" } }) : r;
+  });
 }
 
 // Cross-instance locks (Redis SET NX PX; in-process map when there is no Redis).

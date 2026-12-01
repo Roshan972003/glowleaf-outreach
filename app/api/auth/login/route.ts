@@ -3,6 +3,7 @@ import { api } from "../../../../lib/store";
 import { hasCreds, loginUrl, redirectUri } from "../../../../lib/google";
 import { NONCE, cookieOpts, gateOn } from "../../../../lib/session";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a write may wait for the global lock
 
 async function handler(req: Request) {
   if (!gateOn() || !hasCreds() || !process.env.SESSION_SECRET) return NextResponse.redirect(new URL("/login?error=config", req.url));

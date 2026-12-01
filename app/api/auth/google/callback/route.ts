@@ -3,6 +3,7 @@ import { api } from "../../../../../lib/store";
 import { completeAuth, loginEmail, redirectUri } from "../../../../../lib/google";
 import { COOKIE, NONCE, allowedEmails, cookieOpts, gateOn, sign, verify } from "../../../../../lib/session";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a write may wait for the global lock
 
 // One callback serves two flows: "login.<nonce>" (sign in to the app) and the stored random state (connect Gmail).
 async function handler(req: Request) {
