@@ -15,6 +15,6 @@ async function handler(req: Request) {
   const form: ImportForm = { emails: f.emails.map(String), campaign: String(f.campaign ?? ""), deliverables: String(f.deliverables ?? ""), post_deadline: String(f.post_deadline ?? ""), standard_fee: Number(f.standard_fee), max_fee: Number(f.max_fee), manager_email: String(f.manager_email ?? "") };
   const batch = await startBatch(workbookFromEmails(form));
   if (batch.status === "ACTIVE") { const origin = appOrigin(req); after(() => kickLoop(origin)); }
-  return NextResponse.json({ status: batch.status, errors: batch.errors }, { status: batch.status === "ABORTED" ? 422 : 200 });
+  return NextResponse.json({ status: batch.status, batch_id: batch.id, errors: batch.errors }, { status: batch.status === "ABORTED" ? 422 : 200 });
 }
 export const POST = api(handler);

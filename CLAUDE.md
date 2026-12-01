@@ -55,3 +55,6 @@ Routes: `/` landing (`app/page.tsx`, server component + `landing-nav.tsx`), `/da
 
 ## Background scanner (`lib/scan.ts`)
 Serverless has no long-running process, so `scanLoop` scans every 5 s for ~48 s inside `after()`, then calls `/api/cron/sync?loop=1` to hand over to a fresh invocation, until the campaign is finished (or 6 h). It is started by an upload, by `/api/cron/sync` (GitHub Actions / Vercel cron) and by a heartbeat in `/api/state`. Redis locks (`lock("loop")` lease = one chain; `lock("scan")` = one scan at a time) guarantee a creator is never answered twice. `exclusive()` serializes all state access per instance. Demo campaigns (`batch.demo`) are never sent live and never scanned, and never change the global mode.
+
+## Multiple campaigns
+`db.batches` (not a single `batch`; older saved data is migrated in `store.merge`). Each upload is a `Batch`; every `Thread` and `Email` carries `batch_id`. `lib/campaigns.ts` has the helpers (`findThread(inviteId, batchId?)`: exact with a batch id, otherwise the newest unfinished campaign). The scanner's roster is the union of all running campaigns' creators and `matchThread` ranks by Gmail thread, then `[INV-xxx]` tag, then newest unfinished campaign. Timers and summaries run per campaign; demo campaigns are skipped by timers and the scanner. State/report/reset accept `?batch=`.

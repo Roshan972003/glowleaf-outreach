@@ -6,8 +6,8 @@ import { isTerminal } from "./stateMachine";
 const SIX_HOURS = 6 * 3600_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Is there still something for the scanner to do (a real, unfinished campaign)? Demo data never needs scanning. */
-export const hasWork = () => { const b = db().batch; return !!b && b.status === "ACTIVE" && !b.demo && b.threads.some((t) => !isTerminal(t)) && Date.now() - Date.parse(b.createdAt) < SIX_HOURS; };
+/** Is there still something for the scanner to do (any real, unfinished campaign)? Demo data never needs scanning. */
+export const hasWork = () => db().batches.some((b) => b.status === "ACTIVE" && !b.demo && b.threads.some((t) => !isTerminal(t)) && Date.now() - Date.parse(b.createdAt) < SIX_HOURS);
 
 /** One scan: read new creator replies, answer them, apply the silence timers. Safe to call from anywhere at any time. */
 export async function scanOnce() {

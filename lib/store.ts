@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DB } from "./types";
+import type { Batch, DB } from "./types";
 
 // Storage: Upstash Redis (REST) when its env vars exist (durable across deploys and instances), else a JSON file
 // (./data/db.json locally; /tmp on Vercel, which is ephemeral, so add the Upstash integration there).
@@ -15,13 +15,23 @@ async function kv(args: unknown[]) {
   return j.result as string | null;
 }
 const FILE = process.env.VERCEL ? "/tmp/glowleaf-db.json" : path.join(process.cwd(), "data", "db.json");
-const empty = (): DB => ({ batch: null, emails: [], doNotContact: [], nextId: 1, settings: { host: "", port: 587, secure: false, user: "", pass: "", from: "" },
+const empty = (): DB => ({ batches: [], emails: [], doNotContact: [], nextId: 1, settings: { host: "", port: 587, secure: false, user: "", pass: "", from: "" },
   google: { client_id: "", client_secret: "", access_token: "", refresh_token: "", expiry_date: 0, connected_email: "", state: "" }, mode: "sim", silence: "45min", // 45 min to the reminder, 45 more to NO_RESPONSE: inside the 2-hour target
   seen: [], ignored: [], audit: [], ignoredCount: 0 });
 
 // shortcut: single in-memory copy persisted synchronously; fine for one local user, not for multi-process.
 const g = globalThis as unknown as { __db?: DB; __dirty?: boolean; __chain?: Promise<unknown>; __locks?: Record<string, { token: string; exp: number }> };
-const merge = (saved: Partial<DB>): DB => ({ ...empty(), ...saved, google: { ...empty().google, ...saved.google } });
+/** Loads saved state. Older data had a single `batch`; it becomes the first entry of `batches`. */
+const merge = (saved: Partial<DB> & { batch?: Batch | null }): DB => {
+  const d = { ...empty(), ...saved, google: { ...empty().google, ...saved.google } } as DB & { batch?: unknown };
+  if (!Array.isArray(saved.batches)) {
+    const b = saved.batch;
+    d.batches = b ? [b] : [];
+    if (b) { b.threads.forEach((t) => { t.batch_id ||= b.id; }); d.emails.forEach((e) => { e.batch_id ||= b.id; }); }
+  }
+  delete d.batch;
+  return d;
+};
 
 export function db(): DB {
   if (!g.__db) {

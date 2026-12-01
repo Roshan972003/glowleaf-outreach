@@ -3,7 +3,8 @@ import { audit, db, save } from "./store";
 import { processCreatorReply } from "./engine";
 import { gmail, isLive } from "./google";
 import { htmlToText, stripQuoted } from "./quote";
-import { rosterOf } from "./stateMachine";
+import { isTerminal, rosterOf } from "./stateMachine";
+import { batchOf, liveBatches } from "./campaigns";
 import type { Thread } from "./types";
 
 const dec = (s?: string | null) => Buffer.from(s ?? "", "base64url").toString("utf8");
@@ -24,13 +25,17 @@ export function extractBody(p?: gmail_v1.Schema$MessagePart): string {
 const header = (m: gmail_v1.Schema$Message, name: string) => m.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? "";
 export const senderEmail = (from: string) => (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
 
-/** Only threads belonging to this (already allowlisted) sender are candidates. */
+/**
+ * Which invitation does this reply belong to? Only the (already allowlisted) sender's threads, across all running campaigns.
+ * The Gmail thread is definitive; then the [INV-xxx] tag; then the newest unfinished one. Two uploads that reuse INV-001 for
+ * the same address resolve to the newest unfinished campaign.
+ */
 export function matchThread(threads: Thread[], sender: string, subject: string, threadId: string): Thread | undefined {
-  const mine = threads.filter((t) => t.creator.email.toLowerCase() === sender);
   const tag = subject.match(/\[([^\]]+)\]/)?.[1]?.toLowerCase();
-  return mine.find((t) => t.invite_id.toLowerCase() === tag)
-    ?? mine.find((t) => t.threadId && t.threadId === threadId)
-    ?? mine.find((t) => t.state === "AWAITING_REPLY")
+  const mine = threads.filter((t) => t.creator.email.toLowerCase() === sender)
+    .sort((a, b) => Number(isTerminal(a)) - Number(isTerminal(b)) || (b.batch_id ?? "").localeCompare(a.batch_id ?? "")); // unfinished first, newest campaign first
+  return mine.find((t) => t.threadId && t.threadId === threadId)
+    ?? mine.find((t) => t.invite_id.toLowerCase() === tag)
     ?? mine[0];
 }
 
@@ -41,11 +46,12 @@ export const syncInbox = () => (running ??= doSync().finally(() => { running = n
 
 async function doSync() {
   const d = db();
-  const batch = d.batch;
-  if (!isLive() || !batch || batch.status !== "ACTIVE" || batch.demo) return { checked: 0, processed: 0 };
+  const batches = liveBatches();
+  if (!isLive() || !batches.length) return { checked: 0, processed: 0 };
   const g = gmail();
   const known = new Set([...d.seen, ...d.ignored]);
-  const roster = rosterOf(batch.threads);
+  const threads = batches.flatMap((b) => b.threads);
+  const roster = rosterOf(threads); // creators of every running campaign
 
   const ids: string[] = [];
   let pageToken: string | undefined;
@@ -69,17 +75,17 @@ async function doSync() {
     const sender = senderEmail(header(meta, "from")), subject = header(meta, "subject");
     const ignore = (detail: string) => { d.ignored.push(id); audit({ kind: "IGNORED", sender, subject, detail }); };
     if (!roster.has(sender)) { ignore("Sender not in Excel roster"); continue; } // untouched: no reply, still UNREAD, 0 AI tokens
-    if (Number(meta.internalDate) < Date.parse(batch.createdAt)) { ignore("Received before this outreach batch started"); continue; }
+    const t = matchThread(threads, sender, subject, meta.threadId ?? "")!;
+    if (Number(meta.internalDate) < Date.parse(batchOf(t)?.createdAt ?? "")) { ignore("Received before this outreach batch started"); continue; }
 
     d.seen.push(id); // claim first: a failure must never cause a duplicate auto-reply
-    const t = matchThread(batch.threads, sender, subject, meta.threadId ?? "")!;
     let text: string;
     try {
       const full = (await g.users.messages.get({ userId: "me", id, format: "full" })).data;
       text = stripQuoted(extractBody(full.payload));
       await g.users.messages.modify({ userId: "me", id, requestBody: { removeLabelIds: ["UNREAD"] } }); // only this creator email is marked read
     } catch { d.seen.splice(d.seen.lastIndexOf(id), 1); continue; } // nothing was sent yet, so release the claim and retry next scan
-    await processCreatorReply(t.invite_id, text, { gmailId: id, threadId: meta.threadId ?? undefined, messageId: header(meta, "message-id") || undefined, subject });
+    await processCreatorReply(t.invite_id, text, { gmailId: id, threadId: meta.threadId ?? undefined, messageId: header(meta, "message-id") || undefined, subject }, t.batch_id);
     processed++;
   }
   if (d.seen.length > 3000) d.seen.splice(0, d.seen.length - 3000);

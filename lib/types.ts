@@ -21,6 +21,7 @@ export interface Thread {
   threadId?: string;      // Gmail thread
   refs?: string[];        // RFC Message-IDs in order, for In-Reply-To/References
   lastOutAt?: string;     // last email sent to the creator (silence timer)
+  batch_id?: string;      // which upload (campaign) this invitation belongs to
 }
 
 export interface Classification { intent: Intent; proposed_fee: number | null; scope_issue: string | null }
@@ -40,6 +41,7 @@ export interface Email {
   threadId?: string;
   messageId?: string;
   html?: string;
+  batch_id?: string;
   stateAfter?: State;     // thread state right after this email was sent
   smtpError?: string;
 }
@@ -63,7 +65,7 @@ export interface GoogleAuth { client_id: string; client_secret: string; access_t
 export interface AuditEntry { id: number; at: string; kind: "IGNORED" | "VERIFIED" | "LOCKED"; sender: string; subject: string; invite_id?: string; detail: string }
 export type SilenceMode = "manual" | "2min" | "45min";
 export interface DB {
-  batch: Batch | null; emails: Email[]; doNotContact: string[]; settings: Settings; nextId: number;
+  batches: Batch[]; emails: Email[]; doNotContact: string[]; settings: Settings; nextId: number;
   google: GoogleAuth; mode: "live" | "sim"; silence: SilenceMode; seen: string[]; // seen = Gmail message ids already handled
   lastScanAt?: string; // when the server-side scanner last ran
   ignored: string[]; audit: AuditEntry[]; ignoredCount: number; // non-roster mail: never fetched in full, never answered

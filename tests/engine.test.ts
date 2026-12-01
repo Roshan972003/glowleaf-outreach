@@ -198,6 +198,8 @@ test("brief: validation only blocks on creators actually invited", () => {
 
 import { checkSilence, startBatch } from "../lib/engine";
 import { db, resetDb } from "../lib/store";
+import { findThread, latestBatch } from "../lib/campaigns";
+import { processCreatorReply, handleSilence } from "../lib/engine";
 test("brief: silence timer sends one reminder, then NO_RESPONSE, inside 2 hours (45 + 45 min)", async () => {
   resetDb();
   await startBatch(demoWorkbook());
@@ -205,12 +207,12 @@ test("brief: silence timer sends one reminder, then NO_RESPONSE, inside 2 hours 
   const t0 = Date.now();
   assert.equal(await checkSilence(t0 + 44 * 60_000), 0, "nothing before 45 minutes");
   assert.equal(await checkSilence(t0 + 46 * 60_000), 8, "everyone gets the one reminder at 45 minutes");
-  assert.ok(db().batch!.threads.every((t) => t.reminder_used && t.state === "AWAITING_REPLY"));
-  const sentAt = Date.parse(db().batch!.threads[0].lastOutAt!);
+  assert.ok(latestBatch()!.threads.every((t) => t.reminder_used && t.state === "AWAITING_REPLY"));
+  const sentAt = Date.parse(latestBatch()!.threads[0].lastOutAt!);
   assert.equal(await checkSilence(sentAt + 44 * 60_000), 0);
   assert.equal(await checkSilence(sentAt + 46 * 60_000), 8, "second silence closes them");
-  assert.ok(db().batch!.threads.every((t) => t.state === "NO_RESPONSE"));
-  assert.ok(db().batch!.summarySent);
+  assert.ok(latestBatch()!.threads.every((t) => t.state === "NO_RESPONSE"));
+  assert.ok(latestBatch()!.summarySent);
   const s = db().emails.find((e) => e.subject === "Creator outreach summary")!;
   assert.match(s.body, /^INV-001 \| NO_RESPONSE \| -$/m);
   assert.equal(db().emails.filter((e) => e.subject === "Creator outreach summary").length, 1);
@@ -259,4 +261,50 @@ test("a plain list of random emails can be turned into a valid campaign", () => 
   assert.ok(p.ok, JSON.stringify(p.errors)); assert.equal(p.invites.length, 2); assert.equal(p.invites[1].invite_id, "INV-002");
   assert.ok(!parseWorkbook(workbookFromEmails({ ...good, manager_email: "" })).ok, "still needs a manager email");
   assert.ok(!parseWorkbook(workbookFromEmails({ ...good, standard_fee: 20000 })).ok, "still enforces standard <= max");
+});
+
+
+test("several campaigns run side by side and never mix, even when they reuse INV-001", async () => {
+  resetDb();
+  const mine = (email: string, mgr: string) => { const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([CH, ["C1", "Asha", email, "Beauty", 10000, 14000]]), "Creators"); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([IH, ["INV-001", "C1", "Launch", "1 Reel", "2026-12-20", mgr]]), "Invitations"); return XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer; };
+  const A = await startBatch(mine("a@x.com", "mgrA@x.com"));
+  const B = await startBatch(mine("b@x.com", "mgrB@x.com"));   // second upload while the first is unfinished
+  assert.equal(db().batches.length, 2, "the second upload did not replace the first");
+  assert.ok(A.threads[0].batch_id === A.id && B.threads[0].batch_id === B.id);
+  // reply by exact campaign
+  await processCreatorReply("INV-001", "Yes, happy to do it", {}, A.id);
+  assert.equal(A.threads[0].state, "CONFIRMED"); assert.equal(B.threads[0].state, "AWAITING_REPLY");
+  // no campaign given: the newest unfinished one with that ID (B), because A is finished
+  await processCreatorReply("INV-001", "Not interested");
+  assert.equal(B.threads[0].state, "DECLINED");
+  // each campaign has its own summary, to its own manager, and its own emails
+  const sums = db().emails.filter((e) => e.subject === "Creator outreach summary");
+  assert.equal(sums.length, 2);
+  assert.deepEqual(sums.map((e) => [e.batch_id, e.to, e.body]).sort(), [[A.id, "mgrA@x.com", "INV-001 | CONFIRMED | 10000"], [B.id, "mgrB@x.com", "INV-001 | DECLINED | -"]].sort());
+  assert.equal(db().emails.filter((e) => e.batch_id === A.id && e.direction === "out").length, 3); // outreach, confirmation, summary
+  assert.equal(findThread("inv-001", A.id)?.batch.id, A.id);
+  resetDb();
+});
+
+test("silence timers cover every running campaign; demo campaigns are skipped", async () => {
+  resetDb();
+  const A = await startBatch(demoWorkbook()), D = await startBatch(demoWorkbook(), true);
+  assert.equal(await checkSilence(Date.now() + 46 * 60_000), 8, "only the real campaign gets reminders");
+  assert.ok(A.threads.every((t) => t.reminder_used)); assert.ok(D.threads.every((t) => !t.reminder_used));
+  await handleSilence(undefined, D.id);                       // manual "simulate silence" targets the chosen campaign only
+  assert.ok(D.threads.every((t) => t.reminder_used));
+  resetDb();
+});
+
+test("old single-campaign saved data is migrated, not lost", async () => {
+  resetDb();
+  const b = await startBatch(demoWorkbook());
+  const old = JSON.parse(JSON.stringify(db())); old.batch = old.batches[0]; delete old.batches; for (const t of old.batch.threads) delete t.batch_id; for (const e of old.emails) delete e.batch_id;
+  const fs = await import("node:fs"); const path = await import("node:path");
+  fs.writeFileSync(path.join(process.cwd(), "data", "db.json"), JSON.stringify(old));
+  (globalThis as unknown as { __db?: unknown }).__db = undefined;      // force a reload from the file
+  assert.equal(db().batches.length, 1); assert.equal(db().batches[0].id, b.id);
+  assert.ok(db().batches[0].threads.every((t) => t.batch_id === b.id)); assert.ok(db().emails.every((e) => e.batch_id === b.id));
+  assert.equal((db() as unknown as { batch?: unknown }).batch, undefined);
+  resetDb();
 });

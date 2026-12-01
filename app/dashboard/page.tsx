@@ -47,7 +47,10 @@ export default function Page() {
   const { toasts, push } = useToasts();
   const theme = useTheme();
 
-  const load = useCallback(async () => { setS(await (await fetch("/api/state")).json()); setLoaded(true); }, []);
+  const batchSel = useRef<string | null>(null);            // which upload (campaign) is on screen; null = the newest
+  const [, setBatchTick] = useState(0);
+  const pickBatch = useCallback((id: string | null) => { batchSel.current = id; setBatchTick((n) => n + 1); }, []);
+  const load = useCallback(async () => { setS(await (await fetch(`/api/state${batchSel.current ? `?batch=${batchSel.current}` : ""}`)).json()); setLoaded(true); }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
 
@@ -101,8 +104,10 @@ export default function Page() {
   // ---- toasts + confetti on state changes
   const prev = useRef<Record<string, State> | null>(null);
   const prevDone = useRef(false);
+  const prevBatch = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!b) { prev.current = null; prevDone.current = false; return; }
+    if (!b) { prev.current = null; prevDone.current = false; prevBatch.current = undefined; return; }
+    if (prevBatch.current !== b.id) { prevBatch.current = b.id; prev.current = null; prevDone.current = !!b.summarySent; } // switched campaign: no toasts, no confetti
     if (prev.current) for (const t of all) {
       const was = prev.current[t.invite_id];
       if (was && was !== t.state) {
@@ -121,7 +126,8 @@ export default function Page() {
   // ---- upload / demo flows
   const reallyUpload = (f?: File, kind?: "demo" | "broken") => run(async () => {
     const fd = new FormData(); if (f) fd.append("file", f); if (kind) fd.append("kind", kind);
-    await fetch("/api/upload", { method: "POST", body: fd });
+    const r = await (await fetch("/api/upload", { method: "POST", body: fd })).json().catch(() => null);
+    if (r?.batch_id) batchSel.current = r.batch_id; // show the campaign that was just uploaded; earlier ones keep running
     setSel(null); setCampaign("all"); setFilter("All"); setPre(null);
   });
   const pickFile = async (f: File) => {
@@ -132,11 +138,12 @@ export default function Page() {
       if (r.ok) setPre({ file: f, rows: r.rows }); else if (r.emailList?.length) setImp({ file: f, emails: r.emailList, errors: r.errors }); else await reallyUpload(f); // failures are recorded as an aborted batch with the error report
     } finally { setBusy(false); }
   };
-  const importEmails = (v: ImportValues) => run(async () => { await post("/api/upload/emails", v); setImp(null); setSel(null); setCampaign("all"); setFilter("All"); });
+  const importEmails = (v: ImportValues) => run(async () => { const r = await post("/api/upload/emails", v); if (r?.batch_id) batchSel.current = r.batch_id; setImp(null); setSel(null); setCampaign("all"); setFilter("All"); });
   const loadDemo = async () => { await reallyUpload(undefined, "demo"); push("info", "Demo data uses fake addresses. Nothing real is sent, whatever the mode."); };
   const demo = useDemo({
     select: (inv) => { setSel(inv); setTab("thread"); },
     reload: load,
+    batchId: () => batchSel.current,
     prepare: async () => { await reallyUpload(undefined, "demo"); setConfetti(false); push("info", "Guided demo: fake creators, nothing real is sent."); },
   });
 
@@ -149,11 +156,11 @@ export default function Page() {
   const clearAll = () => {
     if (!b?.demo && !window.confirm("Clear this campaign from the dashboard? Emails already sent stay sent.")) return;
     demo.stop();
-    run(async () => { await post("/api/reset"); setSel(null); setCampaign("all"); setFilter("All"); });
+    run(async () => { await post(b ? `/api/reset?batch=${b.id}` : "/api/reset"); batchSel.current = null; setSel(null); setCampaign("all"); setFilter("All"); });
   };
 
-  const sendReply = (msg: string) => { if (!thread || !msg.trim()) return; setText(""); run(() => post("/api/reply", { invite_id: thread.invite_id, text: msg })); };
-  const silence = (id?: string) => run(() => post("/api/silence", id ? { invite_id: id } : {}));
+  const sendReply = (msg: string) => { if (!thread || !msg.trim()) return; setText(""); run(() => post("/api/reply", { invite_id: thread.invite_id, text: msg, batch_id: b?.id })); };
+  const silence = (id?: string) => run(() => post("/api/silence", { ...(id ? { invite_id: id } : {}), batch_id: b?.id }));
   const csv = () => {
     const l = ["invite_id,name,email,campaign,state,agreed_fee,decision"].concat(all.map((t) => [t.invite_id, t.creator.name, t.creator.email, t.inv.campaign, t.state, t.agreed_fee ?? "", (t.why ?? "").replace(/"/g, "'")].map((v) => `"${v}"`).join(",")));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([l.join("\n")], { type: "text/csv" })); a.download = "glowleaf-results.csv"; a.click();
@@ -187,7 +194,8 @@ export default function Page() {
     { label: "Simulate silence for everyone waiting", icon: Timer, run: () => silence() },
     { label: "Open manager outbox", icon: Bell, run: () => setModal("outbox") },
     { label: "Export results as CSV", icon: FileDown, run: csv },
-    ...(b ? [{ label: "Clear the dashboard (start over)", icon: RotateCcw, run: clearAll }] : []),
+    ...(b ? [{ label: (s?.batches?.length ?? 0) > 1 ? "Clear this campaign" : "Clear the dashboard (start over)", icon: RotateCcw, run: clearAll }] : []),
+    ...((s?.batches?.length ?? 0) > 1 ? [{ label: "Clear all campaigns", icon: RotateCcw, run: () => { if (window.confirm("Clear ALL campaigns from the dashboard? Emails already sent stay sent.")) { demo.stop(); run(async () => { await post("/api/reset"); batchSel.current = null; setSel(null); setCampaign("all"); setFilter("All"); }); } } }] : []),
     { label: "Settings & Google account", icon: Settings, run: () => setModal("drawer") },
     { label: "Switch theme (light / dark / system)", hint: theme.mode, icon: Sun, run: theme.next },
     { label: "Keyboard shortcuts", hint: "?", icon: Keyboard, run: () => setModal("help") },
@@ -213,6 +221,11 @@ export default function Page() {
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-[#2D6A4F] to-[#1B4332] text-white shadow-sm"><Leaf className="h-4 w-4" /></span>
             <span className="text-[15px] font-semibold tracking-tight">Glowleaf <span className="font-normal text-ink/60">Outreach</span></span>
           </Link>
+          {(s?.batches?.length ?? 0) > 1 && (
+            <select aria-label="Campaign upload" value={b?.id ?? ""} onChange={(e) => { pickBatch(e.target.value); setSel(null); setCampaign("all"); setFilter("All"); load(); }} className="pill max-w-[230px] cursor-pointer appearance-none truncate pr-4 font-medium">
+              {s!.batches!.map((x, i) => <option key={x.id} value={x.id}>{`#${i + 1} · ${new Date(x.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${x.campaigns[0] ?? "Upload"}${x.demo ? " (demo)" : ""} · ${x.status === "ABORTED" ? "rejected" : `${x.resolved}/${x.total}`}`}</option>)}
+            </select>
+          )}
           {campaigns.length > 1 && (
             <select value={campaign} onChange={(e) => setCampaign(e.target.value)} className="pill cursor-pointer appearance-none pr-4 font-medium">
               <option value="all">All campaigns</option>{campaigns.map((c) => <option key={c}>{c}</option>)}

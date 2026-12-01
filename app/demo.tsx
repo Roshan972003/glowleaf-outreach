@@ -17,14 +17,14 @@ const PACE = { slow: { read: 9000, gap: 2500, rate: 0.92 }, normal: { read: 4500
  * One demo, two ways to watch it. Voice on: it narrates every step and waits for the voice. Voice off (the default): silent,
  * so you can explain it yourself, and → / Space (or Next step) takes over the pace. Stepping by hand pauses auto-play.
  */
-export function useDemo(opts: { select: (inv: string) => void; reload: () => Promise<void>; prepare: () => Promise<void> }) {
+export function useDemo(opts: { select: (inv: string) => void; reload: () => Promise<void>; prepare: () => Promise<void>; batchId: () => string | null }) {
   const [active, setActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [idx, setIdx] = useState(0);
   const [pace, setPace] = useState<Pace>("normal");
   const [voice, setVoiceState] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const ref = useRef({ run: 0, idx: 0, paused: false, pace: "normal" as Pace, voice: false });
+  const ref = useRef({ run: 0, idx: 0, paused: false, pace: "normal" as Pace, voice: false, batch: null as string | null });
   ref.current.paused = paused; ref.current.pace = pace; ref.current.voice = voice;
   useEffect(() => { try { if (localStorage.getItem("gl-demo-voice") === "on") setVoiceState(true); } catch { /* private mode */ } }, []);
   const setVoice = useCallback((on: boolean) => { setVoiceState(on); if (!on) { hush(); setSpeaking(false); } try { localStorage.setItem("gl-demo-voice", on ? "on" : "off"); } catch { /* private mode */ } }, []);
@@ -40,7 +40,8 @@ export function useDemo(opts: { select: (inv: string) => void; reload: () => Pro
   const exec = useCallback(async (i: number) => {
     const st = DEMO_STEPS[i];
     opts.select(st.inv);
-    await (st.kind === "reply" ? post("/api/reply", { invite_id: st.inv, text: st.text }) : post("/api/silence", { invite_id: st.inv }));
+    const batch_id = ref.current.batch ?? undefined;
+    await (st.kind === "reply" ? post("/api/reply", { invite_id: st.inv, text: st.text, batch_id }) : post("/api/silence", { invite_id: st.inv, batch_id }));
     await opts.reload();
   }, [opts]);
 
@@ -63,6 +64,7 @@ export function useDemo(opts: { select: (inv: string) => void; reload: () => Pro
     const run = ++ref.current.run;
     hush(); setSpeaking(false);
     await opts.prepare();
+    ref.current.batch = opts.batchId();
     ref.current.idx = 0; setIdx(0); setPaused(false); setActive(true);
     (async () => { if (ref.current.voice) await narrate(INTRO, 0); if (ref.current.run === run) loop(run); })();
   }, [loop, narrate, opts]);

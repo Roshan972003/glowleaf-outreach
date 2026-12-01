@@ -52,7 +52,7 @@ async function handler(req: Request) {
   const batch = await startBatch(buf, builtin && (u.kind === "demo" || u.kind === "broken"));
   if (batch.status === "ACTIVE" && !batch.demo) { const origin = appOrigin(req); after(() => kickLoop(origin)); }
   return NextResponse.json(
-    { status: batch.status, invitations: batch.threads.length, errors: batch.errors, report: batch.report || undefined },
+    { status: batch.status, batch_id: batch.id, invitations: batch.threads.length, errors: batch.errors, report: batch.report || undefined },
     { status: batch.status === "ABORTED" ? 422 : 200 }, // 422 = the workbook was rejected, nothing was sent
   );
 }

@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { db, save } from "./store";
 import { gmail, isLive } from "./google";
 import { buildRaw } from "./mime";
+import { findBatch } from "./campaigns";
 import { threadSubject } from "./templates";
 import type { Draft, Email, Thread } from "./types";
 
@@ -9,12 +10,13 @@ import type { Draft, Email, Thread } from "./types";
  * Stores every email. Live mode sends through Gmail (threaded for creator mails); otherwise SMTP if configured, else simulated.
  * Pass `t` for mail belonging to a creator thread: it supplies threadId / In-Reply-To / References.
  */
-export async function send(d: Draft, t?: Thread): Promise<Email> {
+export async function send(d: Draft, t?: Thread, batchId?: string): Promise<Email> {
   const s = db().settings;
   const thr = t && d.subject === threadSubject(t) ? t : undefined; // only the creator conversation threads; escalations/summaries never join it, even if manager and creator share an address
-  const live = isLive() && !db().batch?.demo; // demo campaigns use fake addresses: never really sent
+  const bid = t?.batch_id ?? batchId;
+  const live = isLive() && !findBatch(bid)?.demo; // demo campaigns use fake addresses: never really sent
   const from = live ? db().google.connected_email : s.from || "outreach@glowleaf.local";
-  const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "out", from, ...d, smtp: "skipped", via: "sim", stateAfter: t?.state };
+  const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "out", from, ...d, smtp: "skipped", via: "sim", stateAfter: t?.state, batch_id: bid };
   db().emails.push(e);
 
   if (live) {
@@ -45,7 +47,7 @@ export async function send(d: Draft, t?: Thread): Promise<Email> {
 export interface InboundMeta { gmailId?: string; threadId?: string; messageId?: string; subject?: string }
 
 export function receive(t: Thread, body: string, m: InboundMeta = {}): Email {
-  const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "in", from: t.creator.email, to: db().google.connected_email || db().settings.from || "outreach@glowleaf.local", subject: m.subject || `Re: [${t.invite_id}]`, body, invite_id: t.invite_id, via: m.gmailId ? "gmail" : "sim", ...m };
+  const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "in", from: t.creator.email, to: db().google.connected_email || db().settings.from || "outreach@glowleaf.local", subject: m.subject || `Re: [${t.invite_id}]`, body, invite_id: t.invite_id, batch_id: t.batch_id, via: m.gmailId ? "gmail" : "sim", ...m };
   db().emails.push(e);
   if (m.threadId) t.threadId ||= m.threadId;
   if (m.messageId) t.refs = [...(t.refs ?? []), m.messageId];
