@@ -28,7 +28,7 @@ Notes:
 - `vercel.json` runs `/api/cron/sync` daily (the Hobby plan limit); on Pro change the schedule to `* * * * *` for every-minute checks. The open browser tab also scans every 5s.
 - Storage: with the **Upstash Redis** integration (Vercel dashboard → Storage → Create → Upstash for Redis; adds `KV_REST_API_URL` / `KV_REST_API_TOKEN`) the app state, Gmail connection and negotiations persist across deploys. Without it, Vercel falls back to `/tmp`, which resets on every deploy or cold start.
 - **Sign-in gate:** set `ALLOWED_EMAILS` (comma-separated Google accounts) and `SESSION_SECRET` and the whole app requires a Google sign-in from those accounts. It reuses the same OAuth client and redirect URI (sign-in asks for email only). Leave them unset for local development.
-- **Inbox scanning without a browser tab:** `.github/workflows/sync.yml` calls `/api/cron/sync` every 5 minutes (GitHub may delay runs, and pauses schedules after 60 days without repo activity). Add a repo secret `CRON_SECRET` (same value as in Vercel) and a repo variable `APP_URL`.
+- **Inbox scanning without a browser tab:** `.github/workflows/sync.yml` calls `/api/cron/sync` every 5 minutes (GitHub may delay runs, and pauses schedules after 60 days without repo activity). Set a repo variable `APP_URL`. (`CRON_SECRET` is optional and only needed if you set one in Vercel.)
 - **Google stays in "testing"?** Test-mode logins expire after 7 days. Publish the OAuth app to *In production* (Google Auth Platform → Audience) to stop that; it will show an "unverified app" screen, which is fine for your own account.
 - **Light/dark:** the theme button in the header cycles light, dark and system.
 
