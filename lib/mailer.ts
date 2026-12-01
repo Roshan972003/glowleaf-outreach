@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { db, save } from "./store";
 import { gmail, isLive } from "./google";
 import { buildRaw } from "./mime";
+import { threadSubject } from "./templates";
 import type { Draft, Email, Thread } from "./types";
 
 /**
@@ -10,7 +11,7 @@ import type { Draft, Email, Thread } from "./types";
  */
 export async function send(d: Draft, t?: Thread): Promise<Email> {
   const s = db().settings;
-  const thr = t && d.to === t.creator.email ? t : undefined; // escalations/summaries go to the manager, outside the creator thread
+  const thr = t && d.subject === threadSubject(t) ? t : undefined; // only the creator conversation threads; escalations/summaries never join it, even if manager and creator share an address
   const live = isLive();
   const from = live ? db().google.connected_email : s.from || "outreach@glowleaf.local";
   const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "out", from, ...d, smtp: "skipped", via: "sim", stateAfter: t?.state };

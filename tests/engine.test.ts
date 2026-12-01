@@ -216,3 +216,9 @@ test("brief: silence timer sends one reminder, then NO_RESPONSE, inside 2 hours 
   assert.equal(db().emails.filter((e) => e.subject === "Creator outreach summary").length, 1);
   resetDb();
 });
+
+test("only creator-conversation mails share the thread subject", () => {
+  const t = th();
+  assert.equal(T.counter(t).subject, T.threadSubject(t));
+  assert.notEqual(T.escalation(t, "x", "y").subject, T.threadSubject(t));
+});
