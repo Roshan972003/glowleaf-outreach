@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { api } from "../../../../../lib/store";
 import { completeAuth, redirectUri } from "../../../../../lib/google";
 export const dynamic = "force-dynamic";
-export async function GET(req: Request) {
+async function handler(req: Request) {
   const u = new URL(req.url);
   const code = u.searchParams.get("code");
   const to = (q: string) => NextResponse.redirect(new URL(`/?${q}`, req.url));
@@ -9,3 +10,4 @@ export async function GET(req: Request) {
   try { await completeAuth(code, u.searchParams.get("state") || "", redirectUri(req)); return to("auth=ok"); }
   catch (e) { return to(`auth=error&msg=${encodeURIComponent((e as Error).message)}`); }
 }
+export const GET = api(handler);

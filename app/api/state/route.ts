@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { api } from "../../../lib/store";
 import { db } from "../../../lib/store";
 import { creds, isConnected, redirectUri } from "../../../lib/google";
 export const dynamic = "force-dynamic";
-export async function GET(req: Request) {
+async function handler(req: Request) {
   const { batch, emails, settings, google, mode, silence, audit, ignoredCount } = db();
   const c = creds();
   return NextResponse.json({
@@ -11,3 +12,4 @@ export async function GET(req: Request) {
     google: { connected: isConnected(), email: google.connected_email, client_id: c.id, has_secret: !!c.secret, redirect_uri: redirectUri(req) },
   });
 }
+export const GET = api(handler);

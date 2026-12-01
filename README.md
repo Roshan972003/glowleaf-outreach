@@ -26,7 +26,7 @@ npm test
 
 Notes:
 - `vercel.json` runs `/api/cron/sync` daily (the Hobby plan limit); on Pro change the schedule to `* * * * *` for every-minute checks. The open browser tab also scans every 5s.
-- On Vercel the datastore is `/tmp/glowleaf-db.json`: ephemeral and per-instance. Fine for a demo; for durable multi-instance state swap `lib/store.ts` for a KV/Postgres store.
+- Storage: with the **Upstash Redis** integration (Vercel dashboard → Storage → Create → Upstash for Redis; adds `KV_REST_API_URL` / `KV_REST_API_TOKEN`) the app state, Gmail connection and negotiations persist across deploys. Without it, Vercel falls back to `/tmp`, which resets on every deploy or cold start.
 - The app has no login: anyone with the URL can use it, including sending mail from the connected Gmail. Keep the URL private.
 
 ## Pushing to a public repo

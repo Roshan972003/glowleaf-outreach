@@ -1,6 +1,6 @@
 # Glowleaf Creator Outreach — spec
 
-Next.js 15 (App Router, TS, Tailwind) + JSON datastore (`lib/store.ts`: `data/db.json` locally, `/tmp/glowleaf-db.json` when `VERCEL` is set; write failures never crash). `npm run dev`; `npm test`.
+Next.js 15 (App Router, TS, Tailwind) + JSON datastore (`lib/store.ts`: Upstash Redis REST when `KV_REST_API_URL`+`KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_*`) are set; else `data/db.json` locally / `/tmp` on Vercel. Every route is wrapped in `api()`: one request at a time per instance, load state first, one write at the end). `npm run dev`; `npm test`.
 
 ## Input workbook (`public/Glowleaf_Input_Template.xlsx`)
 - `Creators`: creator_id, name, email, niche, standard_fee, max_fee

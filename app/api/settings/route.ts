@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { api } from "../../../lib/store";
 import { db, save } from "../../../lib/store";
 export const dynamic = "force-dynamic";
-export async function POST(req: Request) {
+async function handler(req: Request) {
   const b = await req.json();
   const s = db().settings;
   Object.assign(s, { host: String(b.host ?? ""), port: Number(b.port) || 587, secure: !!b.secure, user: String(b.user ?? ""), from: String(b.from ?? "") });
@@ -12,3 +13,4 @@ export async function POST(req: Request) {
   save();
   return NextResponse.json({ ok: true });
 }
+export const POST = api(handler);
