@@ -23,7 +23,7 @@ npm test
 3. Add the production redirect URI above in Google Cloud, deploy, open the URL and click **Connect Gmail**.
 
 Notes:
-- `vercel.json` runs `/api/cron/sync` every minute. **Vercel Hobby only allows daily crons**; change the schedule to `0 8 * * *` or upgrade. The open browser tab also scans every 5s.
+- `vercel.json` runs `/api/cron/sync` daily (the Hobby plan limit); on Pro change the schedule to `* * * * *` for every-minute checks. The open browser tab also scans every 5s.
 - On Vercel the datastore is `/tmp/glowleaf-db.json`: ephemeral and per-instance. Fine for a demo; for durable multi-instance state swap `lib/store.ts` for a KV/Postgres store.
 - Without `APP_PASSWORD`, anyone with the URL can use the app (and send mail from the connected Gmail).
 
