@@ -59,7 +59,7 @@ export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 }
 /** Wrap a route handler: each request loads the latest state first and saves once at the end. */
 export function api(h: (req: Request) => Promise<Response>) {
-  return (req: Request) => exclusive(async () => { await hydrate(); try { return await h(req); } finally { await flush(); } });
+  return (req: Request) => exclusive(async () => { await hydrate(); try { return await h(req); } catch (e) { return Response.json({ error: "Unexpected error: " + (e as Error).message }, { status: 500 }); } finally { await flush(); } });
 }
 
 // Cross-instance locks (Redis SET NX PX; in-process map when there is no Redis).

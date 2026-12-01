@@ -4,9 +4,10 @@ import { db, save } from "../../../lib/store";
 import { isConnected } from "../../../lib/google";
 export const dynamic = "force-dynamic";
 async function handler(req: Request) {
-  const { mode, silence } = await req.json();
+  const { mode, silence } = (await req.json().catch(() => ({}))) as { mode?: string; silence?: string };
+  if (mode === undefined && silence === undefined) return NextResponse.json({ error: "Send JSON like {\"mode\":\"live\"} or {\"silence\":\"45min\"}." }, { status: 400 });
   if (mode === "sim" || (mode === "live" && isConnected())) db().mode = mode;
-  if (["manual", "2min", "45min"].includes(silence)) db().silence = silence;
+  if (silence === "manual" || silence === "2min" || silence === "45min") db().silence = silence;
   save();
   return NextResponse.json({ ok: true });
 }

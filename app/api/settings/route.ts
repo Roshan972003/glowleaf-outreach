@@ -3,7 +3,8 @@ import { api } from "../../../lib/store";
 import { db, save } from "../../../lib/store";
 export const dynamic = "force-dynamic";
 async function handler(req: Request) {
-  const b = await req.json();
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!Object.keys(b).length) return NextResponse.json({ error: "Send the settings as a JSON object." }, { status: 400 }); // never wipe settings because of a bad body
   const s = db().settings;
   Object.assign(s, { host: String(b.host ?? ""), port: Number(b.port) || 587, secure: !!b.secure, user: String(b.user ?? ""), from: String(b.from ?? "") });
   if (b.pass && b.pass !== "••••••") s.pass = String(b.pass);
