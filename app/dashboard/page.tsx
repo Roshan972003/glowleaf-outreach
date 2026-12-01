@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, Bell, Bot, Command, Cpu, Download, FileDown, FileWarning, Gauge, Keyboard, Layers, Leaf, Lock, Mail, Play, RefreshCw, Settings, ShieldCheck, Sparkles, Sun, Timer, Trophy, Upload, Users, Wallet, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, Bot, Command, Cpu, Download, FileDown, FileWarning, Gauge, Keyboard, Layers, Leaf, Lock, Mail, Play, RefreshCw, Settings, RotateCcw, ShieldCheck, Sparkles, Sun, Timer, Trophy, Upload, Users, Wallet, Zap } from "lucide-react";
 import type { State, ValidationError } from "../../lib/types";
 import { DemoDirector, useDemo } from "../demo";
 import { ThreadPane, Pipeline, inFilter, type Filter } from "../panels";
@@ -143,6 +143,13 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Start over: drop the campaign from the dashboard (emails already sent stay sent; opt-outs are kept). */
+  const clearAll = () => {
+    if (!b?.demo && !window.confirm("Clear this campaign from the dashboard? Emails already sent stay sent.")) return;
+    demo.stop();
+    run(async () => { await post("/api/reset"); setSel(null); setCampaign("all"); setFilter("All"); });
+  };
+
   const sendReply = (msg: string) => { if (!thread || !msg.trim()) return; setText(""); run(() => post("/api/reply", { invite_id: thread.invite_id, text: msg })); };
   const silence = (id?: string) => run(() => post("/api/silence", id ? { invite_id: id } : {}));
   const csv = () => {
@@ -178,6 +185,7 @@ export default function Page() {
     { label: "Simulate silence for everyone waiting", icon: Timer, run: () => silence() },
     { label: "Open manager outbox", icon: Bell, run: () => setModal("outbox") },
     { label: "Export results as CSV", icon: FileDown, run: csv },
+    ...(b ? [{ label: "Clear the dashboard (start over)", icon: RotateCcw, run: clearAll }] : []),
     { label: "Settings & Google account", icon: Settings, run: () => setModal("drawer") },
     { label: "Switch theme (light / dark / system)", hint: theme.mode, icon: Sun, run: theme.next },
     { label: "Keyboard shortcuts", hint: "?", icon: Keyboard, run: () => setModal("help") },
@@ -241,6 +249,14 @@ export default function Page() {
         )}
 
         {!loaded && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}</div>}
+        {b?.demo && (
+          <div className="card fade-up mb-4 flex flex-wrap items-center gap-3 border-amber-300/60 px-4 py-3 text-sm dark:border-amber-500/30">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"><Sparkles className="h-4 w-4" /></span>
+            <p className="min-w-0 flex-1"><b>You&apos;re looking at demo data</b> (fake creators, nothing real was sent). Upload your own Excel and it replaces this.</p>
+            <button className="btn-primary !py-1.5 !text-xs" onClick={() => file.current?.click()}><Upload className="h-3.5 w-3.5" /> Upload .xlsx</button>
+            <button className="btn !py-1.5 !text-xs" onClick={clearAll}><RotateCcw className="h-3.5 w-3.5" /> Clear demo data</button>
+          </div>
+        )}
         {b?.status === "ABORTED" && <ErrorPanel errors={b.errors} />}
 
         {loaded && !b && <Hero demo={() => demo.start()} upload={() => file.current?.click()} broken={() => reallyUpload(undefined, "broken")} studio={() => setModal("studio")} />}
@@ -308,7 +324,7 @@ export default function Page() {
       {modal === "studio" && <EmailStudio close={() => setModal(null)} live={live} toast={push} />}
       {modal === "help" && <Shortcuts close={() => setModal(null)} />}
       {modal === "drawer" && s && <Drawer s={s} live={live} close={() => setModal(null)} reload={load} run={run} />}
-      {pre && <Preflight rows={pre.rows} live={live} close={() => setPre(null)} preview={() => setModal("studio")} onGo={() => reallyUpload(pre.file)} />}
+      {pre && <Preflight rows={pre.rows} live={live} replacing={!!b} close={() => setPre(null)} preview={() => setModal("studio")} onGo={() => reallyUpload(pre.file)} />}
     </div>
   );
 }

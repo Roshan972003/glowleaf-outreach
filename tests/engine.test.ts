@@ -239,3 +239,10 @@ test("narration reads money and ids naturally", () => {
   assert.equal(spoken("Yes, ₹10,500 works.. Done."), "Yes, 10,500 rupees works. Done.");
   assert.equal(spoken("Marked NO_RESPONSE at 12.5k"), "Marked no response at 12.5 thousand");
 });
+
+test("demo batches are flagged so the dashboard can say so; real uploads are not", async () => {
+  resetDb();
+  assert.equal((await startBatch(demoWorkbook(), true)).demo, true);
+  assert.equal((await startBatch(demoWorkbook())).demo, undefined);
+  resetDb();
+});

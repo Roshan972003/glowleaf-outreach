@@ -47,7 +47,7 @@ export function EmailStudio({ close, live, toast }: { close: () => void; live: b
 }
 
 interface Row { invite_id: string; name: string; email: string; niche: string; standard_fee: number; max_fee: number; campaign: string; deliverables: string }
-export function Preflight({ rows, live, onGo, close, preview }: { rows: Row[]; live: boolean; onGo: () => void; close: () => void; preview: () => void }) {
+export function Preflight({ rows, live, onGo, close, preview, replacing }: { rows: Row[]; live: boolean; onGo: () => void; close: () => void; preview: () => void; replacing?: boolean }) {
   const camps = new Set(rows.map((r) => r.campaign)).size;
   const checks = [`Both sheets found: Creators and Invitations`, `${rows.length} invitations linked to ${new Set(rows.map((r) => r.email)).size} creators`, "Every creator email and manager email is valid", "All fees are numeric and standard ≤ max", `${camps} campaign${camps > 1 ? "s" : ""} detected`];
   return (
@@ -55,7 +55,7 @@ export function Preflight({ rows, live, onGo, close, preview }: { rows: Row[]; l
       <ModalHead title="Pre-flight check" close={close} />
       <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.4fr]">
         <div>
-          <p className="mb-3 text-sm text-ink/75">Workbook passed validation. Nothing has been sent yet.</p>
+          <p className="mb-3 text-sm text-ink/75">Workbook passed validation. Nothing has been sent yet.{replacing && " Starting this replaces the campaign currently on the dashboard."}</p>
           <ul className="space-y-2">{checks.map((c) => <li key={c} className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />{c}</li>)}</ul>
           <button className="btn mt-4 !text-xs" onClick={preview}>Preview the outreach email</button>
           {live && <p className="mt-4 rounded-xl bg-amber-50 dark:bg-amber-500/15 p-3 text-xs text-amber-900 dark:text-amber-300"><b>Live Gmail mode.</b> {rows.length} real emails will be sent from your connected account.</p>}

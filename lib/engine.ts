@@ -7,9 +7,9 @@ import { errorReport, parseWorkbook } from "./validator";
 import type { Batch, SilenceMode } from "./types";
 
 /** Gatekeeper then outreach. Any validation error => batch ABORTED and zero emails. */
-export async function startBatch(buf: Buffer | Uint8Array): Promise<Batch> {
+export async function startBatch(buf: Buffer | Uint8Array, demo = false): Promise<Batch> {
   const p = parseWorkbook(buf);
-  const batch: Batch = { id: `B${Date.now()}`, createdAt: new Date().toISOString(), status: p.ok ? "ACTIVE" : "ABORTED", errors: p.errors, report: p.ok ? "" : errorReport(p.errors), summarySent: false, tokens: 0, threads: [] };
+  const batch: Batch = { id: `B${Date.now()}`, createdAt: new Date().toISOString(), status: p.ok ? "ACTIVE" : "ABORTED", errors: p.errors, report: p.ok ? "" : errorReport(p.errors), summarySent: false, tokens: 0, threads: [], ...(demo ? { demo: true } : {}) };
   db().batch = batch;
   db().emails = [];
   Object.assign(db(), { audit: [], ignored: [], ignoredCount: 0 }); // new roster: re-evaluate previously ignored mail

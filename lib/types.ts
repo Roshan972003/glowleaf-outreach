@@ -52,6 +52,7 @@ export interface Batch {
   errors: ValidationError[];
   report: string;
   summarySent: boolean;
+  demo?: boolean; // built-in demo data: the dashboard says so and offers to clear it
   tokens: number;
   threads: Thread[];
 }

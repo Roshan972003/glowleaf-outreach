@@ -19,7 +19,7 @@ async function handler(req: Request) {
     const rows = p.invites.map((i) => { const c = p.creators.find((x) => x.creator_id === i.creator_id); return { invite_id: i.invite_id, name: c?.name ?? "", email: c?.email ?? "", niche: c?.niche ?? "", standard_fee: c?.standard_fee ?? 0, max_fee: c?.max_fee ?? 0, campaign: i.campaign, deliverables: i.deliverables, post_deadline: i.post_deadline, manager_email: i.manager_email }; });
     return NextResponse.json({ ok: p.ok, errors: p.errors, rows });
   }
-  const batch = await startBatch(buf);
+  const batch = await startBatch(buf, kind === "demo" || kind === "broken");
   return NextResponse.json({ status: batch.status, errors: batch.errors });
 }
 export const POST = api(handler);
