@@ -20,7 +20,7 @@ export async function send(d: Draft, t?: Thread): Promise<Email> {
     e.via = "gmail";
     try {
       const g = gmail();
-      const raw = buildRaw({ from, to: d.to, subject: d.subject, body: d.body, inReplyTo: thr?.refs?.at(-1), references: thr?.refs });
+      const raw = buildRaw({ from, to: d.to, subject: d.subject, body: d.body, html: d.html, inReplyTo: thr?.refs?.at(-1), references: thr?.refs });
       const res = await g.users.messages.send({ userId: "me", requestBody: { raw, threadId: thr?.threadId } });
       e.gmailId = res.data.id!; e.threadId = res.data.threadId!; e.smtp = "sent";
       db().seen.push(e.gmailId); // never treat our own sent mail as an inbound reply
@@ -32,7 +32,7 @@ export async function send(d: Draft, t?: Thread): Promise<Email> {
     e.via = "smtp";
     try {
       await nodemailer.createTransport({ host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: s.pass } })
-        .sendMail({ from, to: d.to, subject: d.subject, text: d.body });
+        .sendMail({ from, to: d.to, subject: d.subject, text: d.body, html: d.html });
       e.smtp = "sent";
     } catch (err) { e.smtp = "failed"; e.smtpError = String((err as Error).message).slice(0, 200); }
   }

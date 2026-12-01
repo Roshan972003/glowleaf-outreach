@@ -38,3 +38,9 @@ States: AWAITING_REPLY -> CONFIRMED | DECLINED | NO_RESPONSE | ESCALATED (termin
 - silence: one reminder (reminder_used), then NO_RESPONSE.
 - opt-out => DECLINED + do_not_contact (persisted in `db.doNotContact`, honoured by later batches); no email sent.
 - When all invitations are terminal: one `Creator outreach summary` to manager, lines `INV-001 | CONFIRMED | 12000` (fee only when CONFIRMED; `NO RESPONSE` has a space).
+
+## Emails (`emailKit.ts`, `templates.ts`, `mime.ts`)
+One content model (`Block[]`) renders to a branded, table-based HTML part and a plain-text part; Gmail/SMTP send `multipart/alternative`. The batch summary stays plain text, strictly one line per invitation. `sample.ts` renders every template for Email Studio (`GET /api/preview`) and `POST /api/test-email` (sends a sample to the connected Gmail only).
+
+## Explainability + demo
+`Thread.why` holds the plain-English reason for the latest decision (set only in `stateMachine.ts`). `demoScript.ts` is the 12-step guided demo (8 creators from `demo.ts`) that fires every rule; `tests/engine.test.ts` asserts its final states. `POST /api/upload?dry=1` validates without storing or sending (feeds the pre-flight modal).

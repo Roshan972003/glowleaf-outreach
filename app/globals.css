@@ -1,11 +1,31 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-html { -webkit-font-smoothing: antialiased; }
-body { background: #F5F5F7; color: #1D1D1F; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
-@layer components {
-  .card { @apply rounded-2xl border border-black/[0.06] bg-white; }
-  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white px-3 py-1 text-xs tabular-nums; }
-  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-sm font-medium transition hover:bg-black/[0.03] disabled:opacity-50; }
-  .btn-primary { @apply inline-flex items-center gap-1.5 rounded-full bg-[#1B4332] px-4 py-1.5 text-sm font-medium text-white transition hover:bg-[#245a43] disabled:opacity-50; }
+html { -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+body {
+  background-color: #F5F5F7; color: #1D1D1F;
+  background-image: radial-gradient(900px 420px at 12% -8%, rgba(149,213,178,.35), transparent 60%), radial-gradient(800px 380px at 92% -10%, rgba(216,243,220,.7), transparent 55%);
+  background-repeat: no-repeat;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
 }
+@layer components {
+  .card { @apply rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,.04),0_12px_32px_-18px_rgba(0,0,0,.12)]; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-xs tabular-nums; }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-sm font-medium transition active:scale-[.97] hover:bg-black/[0.03] disabled:opacity-50; }
+  .btn-primary { @apply inline-flex items-center gap-1.5 rounded-full bg-[#1B4332] px-4 py-1.5 text-sm font-medium text-white shadow-sm transition active:scale-[.97] hover:bg-[#245a43] disabled:opacity-50; }
+  .seg { @apply flex rounded-full bg-black/[0.05] p-0.5; }
+  .seg > button { @apply rounded-full px-3 py-1 text-xs font-medium text-black/55 transition; }
+  .seg > button[data-on="true"] { @apply bg-white text-black shadow-sm; }
+}
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.92); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes slideIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: .9; } }
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.fade-up { animation: fadeUp .45s cubic-bezier(.2,.8,.2,1) both; }
+.pop { animation: pop .25s cubic-bezier(.2,.8,.2,1) both; }
+.slide-in { animation: slideIn .3s cubic-bezier(.2,.8,.2,1) both; }
+.floaty { animation: floaty 5s ease-in-out infinite; }
+.skeleton { background: linear-gradient(90deg, rgba(0,0,0,.05) 25%, rgba(0,0,0,.09) 37%, rgba(0,0,0,.05) 63%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

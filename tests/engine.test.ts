@@ -6,6 +6,9 @@ import { extractFee, fastClassify } from "../lib/classifier";
 import { newThread, onReply, onSilence } from "../lib/stateMachine";
 import { parseWorkbook } from "../lib/validator";
 import { summary } from "../lib/templates";
+import { DEMO_STEPS } from "../lib/demoScript";
+import { demoWorkbook } from "../lib/demo";
+import { sampleEmails } from "../lib/sample";
 
 const creator = { creator_id: "C001", name: "Riya Kapoor", email: "r@x.com", niche: "Skincare", standard_fee: 10000, max_fee: 14000 };
 const inv = { invite_id: "INV-001", creator_id: "C001", campaign: "Glow", deliverables: "1 Reel", post_deadline: "2026-12-15", manager_email: "m@x.com" };
@@ -125,4 +128,27 @@ test("dynamic redirect origin", () => {
   assert.equal(appOrigin(req({})), "http://localhost:3000");
   assert.equal(appOrigin(req({ "x-forwarded-proto": "https", "x-forwarded-host": "p.vercel.app" })), "https://p.vercel.app");
   process.env.NEXT_PUBLIC_APP_URL = "https://custom.app/"; assert.equal(appOrigin(req({})), "https://custom.app"); delete process.env.NEXT_PUBLIC_APP_URL;
+});
+
+test("demo script drives every rule to the expected final states", () => {
+  const p = parseWorkbook(demoWorkbook()); assert.ok(p.ok); assert.equal(p.invites.length, 8);
+  const ts = p.invites.map((i) => newThread(p.creators.find((c) => c.creator_id === i.creator_id)!, i));
+  for (const st of DEMO_STEPS) {
+    const t = ts.find((x) => x.invite_id === st.inv)!;
+    if (st.kind === "silence") onSilence(t); else onReply(t, fastClassify(st.text!), st.text!);
+  }
+  const got = Object.fromEntries(ts.map((t) => [t.invite_id, `${t.state}${t.agreed_fee ? ":" + t.agreed_fee : ""}`]));
+  assert.deepEqual(got, { "INV-001": "CONFIRMED:10000", "INV-002": "CONFIRMED:10500", "INV-003": "ESCALATED", "INV-004": "DECLINED", "INV-005": "DECLINED", "INV-006": "NO_RESPONSE", "INV-007": "DECLINED", "INV-008": "CONFIRMED:8000" });
+  assert.ok(ts.every((t) => t.why), "every decision explains itself");
+  assert.ok(ts.find((t) => t.invite_id === "INV-007")!.do_not_contact);
+});
+
+test("emails: html + text parts, summary stays plain", () => {
+  for (const e of sampleEmails()) {
+    assert.ok(e.body.length > 20, e.key);
+    if (e.key === "summary") assert.equal(e.html, undefined); else { assert.match(e.html!, /<table/); assert.doesNotMatch(e.html!, /\*\*/); assert.doesNotMatch(e.body, /\*\*/); }
+  }
+  const o = sampleEmails()[0]; assert.match(o.body, /₹10,000/); assert.match(o.html!, /1 Reel/); assert.match(o.html!, /15 Dec 2026/);
+  const raw = Buffer.from(buildRaw({ from: "a@x.com", to: "b@x.com", subject: o.subject, body: o.body, html: o.html }), "base64url").toString();
+  assert.match(raw, /multipart\/alternative/); assert.match(raw, /text\/plain/); assert.match(raw, /text\/html/);
 });

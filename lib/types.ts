@@ -17,6 +17,7 @@ export interface Thread {
   reminder_used: boolean;
   do_not_contact: boolean;
   note?: string;
+  why?: string;           // plain-English reason for the latest decision (shown in the UI)
   threadId?: string;      // Gmail thread
   refs?: string[];        // RFC Message-IDs in order, for In-Reply-To/References
   lastOutAt?: string;     // last email sent to the creator (silence timer)
@@ -38,10 +39,11 @@ export interface Email {
   gmailId?: string;
   threadId?: string;
   messageId?: string;
+  html?: string;
   stateAfter?: State;     // thread state right after this email was sent
   smtpError?: string;
 }
-export type Draft = Pick<Email, "to" | "subject" | "body" | "invite_id">;
+export type Draft = Pick<Email, "to" | "subject" | "body" | "invite_id" | "html">;
 
 export interface Batch {
   id: string;
