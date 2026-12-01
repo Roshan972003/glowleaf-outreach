@@ -162,7 +162,7 @@ export default function Page() {
   });
 
   const commands = [
-    { label: "Run the guided demo", hint: "60 seconds", icon: Play, run: () => demo.start() },
+    { label: "Run the guided demo (with voice)", hint: "~90 seconds", icon: Play, run: () => demo.start() },
     { label: "Upload .xlsx", icon: Upload, run: () => file.current?.click() },
     { label: "Download template", icon: Download, run: () => (window.location.href = "/Glowleaf_Input_Template.xlsx") },
     { label: "Load the 8-creator demo data", icon: Users, run: () => loadDemo() },
@@ -334,7 +334,7 @@ function Hero({ demo, upload, broken, studio }: { demo: () => void; upload: () =
           <h1 className="mx-auto mt-5 max-w-2xl text-3xl font-semibold tracking-tight md:text-5xl">Creator outreach that <span className="bg-gradient-to-r from-[#52B788] to-brand bg-clip-text text-transparent">negotiates for you.</span></h1>
           <p className="mx-auto mt-3 max-w-xl text-ink/75 md:text-lg">Upload a spreadsheet. Glowleaf emails every creator, haggles within your budget, escalates the tricky asks, and reports back. Automatically.</p>
           <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-            <button className="btn-primary !px-6 !py-2.5 !text-base" onClick={demo}><Play className="h-4 w-4" /> Watch the guided demo <ArrowRight className="h-4 w-4" /></button>
+            <button className="btn-primary !px-6 !py-2.5 !text-base" onClick={demo}><Play className="h-4 w-4" /> Watch the narrated demo <ArrowRight className="h-4 w-4" /></button>
             <button className="btn !px-5 !py-2.5 !text-base" onClick={upload}><Upload className="h-4 w-4" /> Upload your .xlsx</button>
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-ink/65">

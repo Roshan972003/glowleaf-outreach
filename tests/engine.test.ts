@@ -232,3 +232,10 @@ test("a professor's workbook: sheet names and headers in any case or spacing sti
   assert.equal(p.creators[0].standard_fee, 10000); assert.equal(p.creators[0].max_fee, 14000); assert.equal(p.creators[0].email, "asha@x.com");
   assert.equal(p.invites[0].post_deadline, "2026-12-15");
 });
+
+import { spoken } from "../app/narrate";
+test("narration reads money and ids naturally", () => {
+  assert.equal(spoken("I'd need ₹12k for INV-004."), "I'd need 12 thousand rupees for invitation 4.");
+  assert.equal(spoken("Yes, ₹10,500 works.. Done."), "Yes, 10,500 rupees works. Done.");
+  assert.equal(spoken("Marked NO_RESPONSE at 12.5k"), "Marked no response at 12.5 thousand");
+});
