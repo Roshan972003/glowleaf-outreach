@@ -3,6 +3,8 @@ import type { Classification, Intent } from "./types";
 
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
 const UNIT = /^\s*(reels?|stor(?:y|ies)|posts?|videos?|days?|weeks?|months?|followers?|views?|%|x\b)/i;
+const AUDIENCE = /^\s*(followers?|subs(?:cribers)?|views?|likes?|reach|impressions|engagement)/i;      // "50k followers" is not a fee
+const OTHER = /\b(other (brands?|offers?|campaigns?|clients?)|another (brand|offer|client)|elsewhere|offered|offers? (of|at|from)|competitors?|they (pay|paid)|brands? (pay|paid|pays)|usually (get|paid)|last (campaign|time|brand))\b/i; // numbers about other deals are not the ask
 
 /** Extract the last monetary amount: 12000, 12,500, 12.5k, ₹14000, 1.2 lakh. */
 export function extractFee(text: string): number | null {
@@ -15,6 +17,9 @@ export function extractFee(text: string): number | null {
     const unit = (m[3] || "").toLowerCase();
     if (unit === "k") n *= 1000; else if (unit) n *= 100000;
     const after = text.slice(m.index + m[0].length);
+    if (AUDIENCE.test(after)) continue;
+    const clause = text.slice(0, m.index).split(/[,;.!?]|\bbut\b|\bhowever\b|—/i).pop() || "";
+    if (OTHER.test(clause)) continue;
     const before = text.slice(Math.max(0, m.index - 8), m.index).toLowerCase();
     if (!marked) {
       if (n < 1000 || UNIT.test(after)) continue;                            // "2 stories", "30 days"
@@ -34,7 +39,10 @@ const SCOPE: [RegExp, string][] = [
   [/(extra|additional|more|another|add(ing)?)\s+(\d+\s+)?(reels?|stor(y|ies)|posts?|videos?|deliverables?|youtube|shorts?|tiktoks?)|raw (footage|files)|\bbundle\b/i, "Extra / out-of-brief deliverables"],
 ];
 const DECLINE = /\b(not interested|no thanks?|no thank you|pass on|i(?:'| a)?m passing|decline|unable|can'?t do|cannot|won'?t be able|not able|not available|not for me|will have to say no|unfortunately|rather not|isn'?t (a )?fit)\b|^\s*no[\s.!,]*$/i;
-const ACCEPT = /\b(yes|yeah|yep|yup|sure|agreed?|deal|confirm(ed)?|sounds good|works for me|happy to|i accept|accepted|let'?s do (it|this)|count me in|i'?m in|go ahead|fine by me|okay|ok)\b/i;
+const STRONG = /\b(yes|yeah|yep|yup|sure|agreed?|deal|confirm(ed)?|sounds good|works for me|happy to|i accept|accepted|let'?s do (it|this)|count me in|i'?m in|go ahead|fine by me)\b/i;
+const WEAK = /\b(okay|ok|fine)\b/i; // only counts as a yes in a very short reply
+const HEDGE = /\b(but|however|if|unless|depends|maybe|not sure|let me|let's see|think|check|will see|get back|first)\b/i;
+const ACCEPT = { test: (t: string) => STRONG.test(t) || (WEAK.test(t) && t.split(/\s+/).length <= 6) };
 
 export function fastClassify(text: string): Classification {
   const t = text.replace(/\s+/g, " ").trim();
@@ -45,7 +53,7 @@ export function fastClassify(text: string): Classification {
   if (scope) return out("out_of_scope", scope[1]);
   if (fee != null) return out(ACCEPT.test(t) && !/\b(but|however|need|want|can you|could you|would you|instead|rate|charge)\b/i.test(t) ? "accept" : "counter");
   if (DECLINE.test(t)) return out("decline");
-  if (ACCEPT.test(t) && !/\b(but|however|if|unless|depends|maybe|not sure)\b/i.test(t)) return out("accept");
+  if (ACCEPT.test(t) && !HEDGE.test(t)) return out("accept");
   return out("unclear");
 }
 

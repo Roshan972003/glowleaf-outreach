@@ -288,8 +288,8 @@ export default function Page() {
             </section>
 
             <section className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-              <Pipeline all={scoped} rows={rows} sel={sel} setSel={(id) => { setSel(id); setTab("thread"); }} filter={filter} setFilter={setFilter} q={q} setQ={setQ} busy={busy} silence={silence} />
-              <ThreadPane thread={thread} emails={emails} tab={tab} setTab={setTab} audit={s?.audit ?? []} feed={feed} live={live} busy={busy} sendReply={sendReply} silence={() => thread && silence(thread.invite_id)} now={now} text={text} setText={setText} />
+              <Pipeline all={scoped} rows={rows} sel={sel} setSel={(id) => { setSel(id); setTab("thread"); }} filter={filter} setFilter={setFilter} q={q} setQ={setQ} busy={busy} silence={silence} timer={s?.silence ?? "manual"} now={now} />
+              <ThreadPane thread={thread} emails={emails} tab={tab} setTab={setTab} audit={s?.audit ?? []} feed={feed} live={live} busy={busy} sendReply={sendReply} silence={() => thread && silence(thread.invite_id)} now={now} text={text} setText={setText} timer={s?.silence ?? "manual"} />
             </section>
           </>
         )}

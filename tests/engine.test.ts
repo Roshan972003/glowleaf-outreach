@@ -63,7 +63,7 @@ test("opt-out blocks further contact", () => {
 test("summary format", () => {
   const a = th(), b = newThread(creator, { ...inv, invite_id: "INV-002" }), c = newThread(creator, { ...inv, invite_id: "INV-003" });
   reply(a, "yes"); reply(b, "not interested"); onSilence(c); onSilence(c);
-  assert.equal(summary([c, b, a]).body, "INV-001 | CONFIRMED | 10000\nINV-002 | DECLINED |\nINV-003 | NO RESPONSE |");
+  assert.equal(summary([c, b, a]).body, "INV-001 | CONFIRMED | 10000\nINV-002 | DECLINED | -\nINV-003 | NO_RESPONSE | -");
 });
 
 const wb = (cr: unknown[][], iv: unknown[][]) => { const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(cr), "Creators"); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(iv), "Invitations"); return XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer; };
@@ -163,7 +163,7 @@ test("one summary per manager, each with only their invitations", () => {
   const s = summaries([a, b, c]);
   assert.equal(s.length, 2);
   assert.equal(s[0].to, "m@x.com"); assert.equal(s[0].body, "INV-001 | CONFIRMED | 1");
-  assert.equal(s[1].body, "INV-002 | DECLINED |\nINV-003 | NO RESPONSE |");
+  assert.equal(s[1].body, "INV-002 | DECLINED | -\nINV-003 | NO_RESPONSE | -");
 });
 
 test("session cookies: signed, expiring, allowlisted", async () => {
@@ -179,3 +179,40 @@ test("session cookies: signed, expiring, allowlisted", async () => {
 });
 
 test("row cap exists", () => assert.equal(MAX_ROWS, 2000));
+
+test("brief: own-words replies, other offers, audience size, vague 'ok'", () => {
+  assert.equal(fastClassify("Rate for this is INR 18000, I have other offers at 25k").proposed_fee, 18000);
+  assert.equal(fastClassify("Brand X offered me 15k but I'd do yours for 12k").proposed_fee, 12000);
+  assert.equal(fastClassify("I have 50k followers and need 13,000").proposed_fee, 13000);
+  assert.equal(fastClassify("I have 500k followers so I'm worth more").proposed_fee, null);
+  assert.equal(fastClassify("Ok let me check my calendar").intent, "unclear");
+  assert.equal(fastClassify("Ok").intent, "accept");
+});
+
+test("brief: validation only blocks on creators actually invited", () => {
+  const w = (cr: unknown[][], iv: unknown[][]) => parseWorkbook(wb([CH, ...cr], [IH, ...iv]));
+  const okI = ["I1", "C1", "c", "d", "x", "m@b.com"];
+  assert.ok(w([["C1", "A", "a@b.com", "n", 10, 12], ["C9", "Z", "", "n", "oops", 1]], [okI]).ok, "an unused roster row with bad data must not block the campaign");
+  assert.ok(!w([["C1", "A", "", "n", 10, 12]], [okI]).ok, "invited creator with no email blocks");
+});
+
+import { checkSilence, startBatch } from "../lib/engine";
+import { db, resetDb } from "../lib/store";
+test("brief: silence timer sends one reminder, then NO_RESPONSE, inside 2 hours (45 + 45 min)", async () => {
+  resetDb();
+  await startBatch(demoWorkbook());
+  assert.equal(db().silence, "45min");
+  const t0 = Date.now();
+  assert.equal(await checkSilence(t0 + 44 * 60_000), 0, "nothing before 45 minutes");
+  assert.equal(await checkSilence(t0 + 46 * 60_000), 8, "everyone gets the one reminder at 45 minutes");
+  assert.ok(db().batch!.threads.every((t) => t.reminder_used && t.state === "AWAITING_REPLY"));
+  const sentAt = Date.parse(db().batch!.threads[0].lastOutAt!);
+  assert.equal(await checkSilence(sentAt + 44 * 60_000), 0);
+  assert.equal(await checkSilence(sentAt + 46 * 60_000), 8, "second silence closes them");
+  assert.ok(db().batch!.threads.every((t) => t.state === "NO_RESPONSE"));
+  assert.ok(db().batch!.summarySent);
+  const s = db().emails.find((e) => e.subject === "Creator outreach summary")!;
+  assert.match(s.body, /^INV-001 \| NO_RESPONSE \| -$/m);
+  assert.equal(db().emails.filter((e) => e.subject === "Creator outreach summary").length, 1);
+  resetDb();
+});

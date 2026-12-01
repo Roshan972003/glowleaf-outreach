@@ -78,11 +78,10 @@ export const escalation = (t: Thread, ask: string, creatorText: string): Draft =
   return { to: t.inv.manager_email, subject: `ESCALATION [${t.invite_id}]`, invite_id: t.invite_id, body: text, html };
 };
 
-const LABEL: Record<string, string> = { NO_RESPONSE: "NO RESPONSE" };
-// Spec: strictly one pipe-delimited line per invitation, so no HTML part.
+// Brief: one line per invitation as "INV-001 | CONFIRMED | 12000" ("-" when there is no fee), so no HTML part.
 export function summary(threads: Thread[]): Draft {
   const lines = [...threads].sort((a, b) => a.invite_id.localeCompare(b.invite_id, undefined, { numeric: true }))
-    .map((t) => `${t.invite_id} | ${LABEL[t.state] ?? t.state} |${t.state === "CONFIRMED" ? ` ${t.agreed_fee}` : ""}`);
+    .map((t) => `${t.invite_id} | ${t.state} | ${t.state === "CONFIRMED" ? t.agreed_fee : "-"}`);
   return { to: threads[0].inv.manager_email, subject: "Creator outreach summary", body: lines.join("\n"), invite_id: null };
 }
 

@@ -38,16 +38,11 @@ export function parseWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Parsed {
   const creators: Creator[] = [];
   const invites: Invitation[] = [];
 
+  const rowOf = new Map<Creator, number>();
   cRows?.forEach((r, i) => {
-    const row = i + 2;
-    const c = { creator_id: str(r.creator_id), name: str(r.name), email: str(r.email), niche: str(r.niche), standard_fee: num(r.standard_fee), max_fee: num(r.max_fee) };
-    if (!c.creator_id) err("Creators", row, "creator_id", "creator_id is blank.");
-    if (!EMAIL.test(c.email)) err("Creators", row, "email", c.email ? `Invalid email "${c.email}".` : "Email is blank.");
-    if (c.standard_fee == null || c.standard_fee <= 0) err("Creators", row, "standard_fee", "standard_fee is missing or not a positive number.");
-    if (c.max_fee == null || c.max_fee <= 0) err("Creators", row, "max_fee", "max_fee is missing or not a positive number.");
-    if (c.standard_fee != null && c.max_fee != null && c.standard_fee > c.max_fee) err("Creators", row, "standard_fee", `standard_fee (${c.standard_fee}) is greater than max_fee (${c.max_fee}).`);
-    if (c.creator_id && creators.some((x) => x.creator_id === c.creator_id)) err("Creators", row, "creator_id", `Duplicate creator_id "${c.creator_id}".`);
-    creators.push(c as Creator);
+    const c = { creator_id: str(r.creator_id), name: str(r.name), email: str(r.email), niche: str(r.niche), standard_fee: num(r.standard_fee), max_fee: num(r.max_fee) } as unknown as Creator;
+    rowOf.set(c, i + 2);
+    creators.push(c);
   });
 
   iRows?.forEach((r, i) => {
@@ -59,6 +54,18 @@ export function parseWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Parsed {
     if (!EMAIL.test(v.manager_email)) err("Invitations", row, "manager_email", v.manager_email ? `Invalid manager_email "${v.manager_email}".` : "manager_email is blank.");
     invites.push(v);
   });
+
+  // Only creators actually invited this campaign must be complete; other roster rows are not our concern.
+  const used = new Set(invites.map((v) => v.creator_id));
+  for (const c of creators) {
+    if (!used.has(c.creator_id)) continue;
+    const row = rowOf.get(c)!, fee = c as unknown as { standard_fee: number | null; max_fee: number | null };
+    if (!EMAIL.test(c.email)) err("Creators", row, "email", c.email ? `Invalid email "${c.email}".` : `${c.name || c.creator_id} has no email.`);
+    if (fee.standard_fee == null || fee.standard_fee <= 0) err("Creators", row, "standard_fee", "standard_fee is missing or not a positive number.");
+    if (fee.max_fee == null || fee.max_fee <= 0) err("Creators", row, "max_fee", "max_fee is missing or not a positive number.");
+    if (fee.standard_fee != null && fee.max_fee != null && fee.standard_fee > fee.max_fee) err("Creators", row, "standard_fee", `standard_fee (${fee.standard_fee}) is greater than max_fee (${fee.max_fee}).`);
+    if (creators.some((x) => x !== c && x.creator_id === c.creator_id)) err("Creators", row, "creator_id", `Duplicate creator_id "${c.creator_id}".`);
+  }
 
   if (iRows && iRows.length === 0) err("Invitations", null, "-", "Invitations sheet has no rows.");
   return { ok: errors.length === 0, errors, creators, invites };

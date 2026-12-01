@@ -16,7 +16,8 @@ async function kv(args: unknown[]) {
 }
 const FILE = process.env.VERCEL ? "/tmp/glowleaf-db.json" : path.join(process.cwd(), "data", "db.json");
 const empty = (): DB => ({ batch: null, emails: [], doNotContact: [], nextId: 1, settings: { host: "", port: 587, secure: false, user: "", pass: "", from: "" },
-  google: { client_id: "", client_secret: "", access_token: "", refresh_token: "", expiry_date: 0, connected_email: "", state: "" }, mode: "sim", silence: "manual", seen: [], ignored: [], audit: [], ignoredCount: 0 });
+  google: { client_id: "", client_secret: "", access_token: "", refresh_token: "", expiry_date: 0, connected_email: "", state: "" }, mode: "sim", silence: "45min", // 45 min to the reminder, 45 more to NO_RESPONSE: inside the 2-hour target
+  seen: [], ignored: [], audit: [], ignoredCount: 0 });
 
 // shortcut: single in-memory copy persisted synchronously; fine for one local user, not for multi-process.
 const g = globalThis as unknown as { __db?: DB; __dirty?: boolean; __chain?: Promise<unknown> };

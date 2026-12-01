@@ -14,7 +14,7 @@ async function handler(req: Request) {
   const s = sampleEmails().find((e) => e.key === (key || "outreach"));
   if (!s) return NextResponse.json({ ok: false, error: "Unknown template" }, { status: 400 });
   const me = db().google.connected_email;
-  const e = await send({ to: me, subject: `[TEST] ${s.subject}`, body: s.body, html: s.html, invite_id: null });
+  const e = await send({ to: me, subject: `${s.subject} (TEST)`, body: s.body, html: s.html, invite_id: null });
   return NextResponse.json({ ok: e.smtp === "sent", to: me, error: e.smtpError });
 }
 export const POST = api(handler);

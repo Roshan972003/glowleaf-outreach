@@ -8,9 +8,19 @@ export type Filter = "All" | "Escalated" | "Negotiating" | "Confirmed" | "Closed
 export const FILTERS: Filter[] = ["All", "Escalated", "Negotiating", "Confirmed", "Closed"];
 export const inFilter = (f: Filter, t: Thread) => f === "All" || (f === "Escalated" && t.state === "ESCALATED") || (f === "Negotiating" && t.state === "AWAITING_REPLY") || (f === "Confirmed" && t.state === "CONFIRMED") || (f === "Closed" && (t.state === "DECLINED" || t.state === "NO_RESPONSE"));
 
-export function Pipeline({ all, rows, sel, setSel, filter, setFilter, q, setQ, busy, silence }: {
+const WAIT = { manual: 0, "2min": 120_000, "45min": 2_700_000 };
+/** What the agent is doing about a creator who hasn't answered, and when it acts next. */
+export function chase(t: Thread, timer: keyof typeof WAIT, now: number): string | null {
+  if (t.state !== "AWAITING_REPLY" || !t.lastOutAt) return null;
+  if (!WAIT[timer]) return "Waiting for a reply (timer is manual)";
+  const left = Date.parse(t.lastOutAt) + WAIT[timer] - now;
+  const when = left <= 0 ? "any moment" : left < 60_000 ? `${Math.ceil(left / 1000)}s` : `${Math.ceil(left / 60_000)}m`;
+  return t.reminder_used ? `Reminder sent · marked NO_RESPONSE in ${when}` : `Waiting for a reply · reminder in ${when}`;
+}
+
+export function Pipeline({ all, rows, sel, setSel, filter, setFilter, q, setQ, busy, silence, timer, now }: {
   all: Thread[]; rows: Thread[]; sel: string | null; setSel: (id: string) => void; filter: Filter; setFilter: (f: Filter) => void;
-  q: string; setQ: (q: string) => void; busy: boolean; silence: (id: string) => void;
+  q: string; setQ: (q: string) => void; busy: boolean; silence: (id: string) => void; timer: keyof typeof WAIT; now: number;
 }) {
   const count = (f: Filter) => all.filter((t) => inFilter(f, t)).length;
   return (
@@ -30,7 +40,7 @@ export function Pipeline({ all, rows, sel, setSel, filter, setFilter, q, setQ, b
             <Mono name={t.creator.name} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-sm font-medium">{t.creator.name}<span className="rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-[10px] font-normal text-ink/70">{t.creator.niche}</span></p>
-              <p className="truncate text-xs text-ink/60">{t.why ?? `${t.invite_id} · ${t.inv.campaign}`}</p>
+              <p className="truncate text-xs text-ink/60">{[t.why, chase(t, timer, now)].filter(Boolean).join(" · ") || `${t.invite_id} · ${t.inv.campaign}`}</p>
             </div>
             <div className="hidden md:block"><FeeMeter t={t} /></div>
             <div className="hidden text-right tabular-nums sm:block">
@@ -67,10 +77,10 @@ export function EmailViewer({ e, close }: { e: Email; close: () => void }) {
   );
 }
 
-export function ThreadPane({ thread, emails, tab, setTab, audit, feed, live, busy, sendReply, silence, now, text, setText }: {
+export function ThreadPane({ thread, emails, tab, setTab, audit, feed, live, busy, sendReply, silence, now, text, setText, timer }: {
   thread: Thread | null; emails: Email[]; tab: "thread" | "activity" | "audit" | "sim"; setTab: (t: "thread" | "activity" | "audit" | "sim") => void;
   audit: AuditEntry[]; feed: { id: number; at: string; icon: "out" | "in" | "mgr"; text: string }[]; live: boolean; busy: boolean;
-  sendReply: (m: string) => void; silence: () => void; now: number; text: string; setText: (v: string) => void;
+  sendReply: (m: string) => void; silence: () => void; now: number; text: string; setText: (v: string) => void; timer: keyof typeof WAIT;
 }) {
   const [open, setOpen] = useState<Email | null>(null);
   const tabs = [["thread", "Thread", Mail], ["activity", "Activity", Activity], ["audit", "Guardrails", ShieldCheck], ["sim", "Simulator", Zap]] as const;
@@ -101,6 +111,7 @@ export function ThreadPane({ thread, emails, tab, setTab, audit, feed, live, bus
           <div className="space-y-3">
             <div className="flex items-center gap-3"><Mono name={thread.creator.name} size={40} /><div className="min-w-0"><p className="truncate font-semibold">{thread.creator.name}</p><p className="truncate text-xs text-ink/60">{thread.creator.email} · {thread.inv.campaign}</p></div><span className="ml-auto"><Badge state={thread.state} /></span></div>
             {thread.why && <div className="rounded-xl bg-brandbg/[0.06] px-3.5 py-2.5 text-sm"><span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand">Agent decision</span>{thread.why}</div>}
+            {chase(thread, timer, now) && <p className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300"><Timer className="h-3.5 w-3.5" />{chase(thread, timer, now)}</p>}
             <FeeMeter t={thread} wide />
             <div className="flex flex-wrap gap-1.5"><Chip on={thread.counter_used} label="Counter" /><Chip on={thread.clarification_used} label="Clarification" /><Chip on={thread.reminder_used} label="Reminder" />{thread.do_not_contact && <span className="rounded-full bg-rose-50 dark:bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300">Do not contact</span>}</div>
             <div className="space-y-2.5 pt-1">
