@@ -222,3 +222,13 @@ test("only creator-conversation mails share the thread subject", () => {
   assert.equal(T.counter(t).subject, T.threadSubject(t));
   assert.notEqual(T.escalation(t, "x", "y").subject, T.threadSubject(t));
 });
+
+test("a professor's workbook: sheet names and headers in any case or spacing still work", () => {
+  const w = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([["Creator ID", "Name", "Email", "Niche", "Standard Fee", "Max Fee", "Notes"], ["C1", " Asha ", " asha@x.com ", "Beauty", "₹10,000", "14,000", "extra col"], [], []]), "creators");
+  XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([["Invite-ID", "Creator_ID", "Campaign", "Deliverables", "Post Deadline", "Manager Email"], ["INV-1", "C1", "Launch", "1 Reel", new Date(Date.UTC(2026, 11, 15)), "boss@x.com"]]), "INVITATIONS");
+  const p = parseWorkbook(XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer);
+  assert.ok(p.ok, JSON.stringify(p.errors));
+  assert.equal(p.creators[0].standard_fee, 10000); assert.equal(p.creators[0].max_fee, 14000); assert.equal(p.creators[0].email, "asha@x.com");
+  assert.equal(p.invites[0].post_deadline, "2026-12-15");
+});

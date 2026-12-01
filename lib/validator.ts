@@ -6,6 +6,8 @@ const INVITE_COLS = ["invite_id", "creator_id", "campaign", "deliverables", "pos
 export const MAX_ROWS = 2000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** "Standard Fee", "standard-fee" and "standard_fee" all mean the same column. */
+const norm = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/[\s\-]+/g, "_");
 const str = (v: unknown) => (v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim());
 const num = (v: unknown): number | null => {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
@@ -23,10 +25,10 @@ export function parseWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Parsed {
   catch { return { ok: false, errors: [{ sheet: "-", row: null, field: "-", message: "File is not a readable Excel workbook." }], creators: [], invites: [] }; }
 
   const rows = (name: string, cols: string[]) => {
-    const ws = wb.Sheets[name];
+    const ws = wb.Sheets[wb.SheetNames.find((n) => norm(n) === norm(name)) ?? ""];
     if (!ws) { err(name, null, "-", `Missing required sheet "${name}".`); return null; }
-    const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
-    const header = (XLSX.utils.sheet_to_json<string[]>(ws, { header: 1 })[0] || []).map((h) => str(h));
+    const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" }).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [norm(k), v])));
+    const header = (XLSX.utils.sheet_to_json<string[]>(ws, { header: 1 })[0] || []).map((h) => norm(h));
     if (data.length > MAX_ROWS) { err(name, null, "-", `Too many rows (${data.length}). The limit is ${MAX_ROWS}.`); return null; }
     const missing = cols.filter((c) => !header.includes(c));
     missing.forEach((c) => err(name, 1, c, `Missing required column "${c}".`));
