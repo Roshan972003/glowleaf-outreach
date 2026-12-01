@@ -42,7 +42,7 @@ export const syncInbox = () => (running ??= doSync().finally(() => { running = n
 async function doSync() {
   const d = db();
   const batch = d.batch;
-  if (!isLive() || !batch || batch.status !== "ACTIVE") return { checked: 0, processed: 0 };
+  if (!isLive() || !batch || batch.status !== "ACTIVE" || batch.demo) return { checked: 0, processed: 0 };
   const g = gmail();
   const known = new Set([...d.seen, ...d.ignored]);
   const roster = rosterOf(batch.threads);

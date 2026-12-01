@@ -65,5 +65,6 @@ export type SilenceMode = "manual" | "2min" | "45min";
 export interface DB {
   batch: Batch | null; emails: Email[]; doNotContact: string[]; settings: Settings; nextId: number;
   google: GoogleAuth; mode: "live" | "sim"; silence: SilenceMode; seen: string[]; // seen = Gmail message ids already handled
+  lastScanAt?: string; // when the server-side scanner last ran
   ignored: string[]; audit: AuditEntry[]; ignoredCount: number; // non-roster mail: never fetched in full, never answered
 }

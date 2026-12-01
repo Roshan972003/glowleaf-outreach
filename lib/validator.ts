@@ -26,7 +26,7 @@ export function parseWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Parsed {
 
   const rows = (name: string, cols: string[]) => {
     const ws = wb.Sheets[wb.SheetNames.find((n) => norm(n) === norm(name)) ?? ""];
-    if (!ws) { err(name, null, "-", `Missing required sheet "${name}".`); return null; }
+    if (!ws) { err(name, null, "-", `Missing required sheet "${name}". This file has: ${wb.SheetNames.join(", ") || "no sheets"}.`); return null; }
     const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" }).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [norm(k), v])));
     const header = (XLSX.utils.sheet_to_json<string[]>(ws, { header: 1 })[0] || []).map((h) => norm(h));
     if (data.length > MAX_ROWS) { err(name, null, "-", `Too many rows (${data.length}). The limit is ${MAX_ROWS}.`); return null; }

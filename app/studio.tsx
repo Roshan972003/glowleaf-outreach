@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Check, CheckCircle2, Copy, LogOut, Search, Send, X } from "lucide-react";
-import type { Email } from "../lib/types";
+import type { Email, ValidationError } from "../lib/types";
 import { EmailFrame, GoogleState, Modal, ModalHead, AppState, inr, post, time } from "./ui";
 
 interface Sample { key: string; label: string; when: string; subject: string; to: string; body: string; html?: string }
@@ -148,6 +148,50 @@ export function Drawer({ s, live, close, reload, run }: { s: AppState; live: boo
       <button className="btn-primary mt-5 w-full justify-center" onClick={async () => { await post("/api/settings", f); await reload(); close(); }}>Save</button>
       <p className="mt-3 text-xs text-ink/60">Credentials are stored server-side, never in the browser.</p>
       {s.gate && <p className="mt-4 flex items-center gap-2 border-t border-ink/10 pt-4 text-sm">Signed in as <b className="truncate">{s.user}</b><a className="btn ml-auto !py-1 !text-xs" href="/api/auth/logout">Sign out</a></p>}
+    </Modal>
+  );
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export interface ImportValues { emails: string[]; campaign: string; deliverables: string; post_deadline: string; standard_fee: number; max_fee: number; manager_email: string }
+
+/** The file had no Creators/Invitations sheets but did contain email addresses: explain the rejection, offer to build a campaign from them. */
+export function EmailImport({ emails, errors, live, defaultManager, onGo, onCancel }: { emails: string[]; errors: ValidationError[]; live: boolean; defaultManager: string; onGo: (v: ImportValues) => void; onCancel: () => void }) {
+  const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const [f, setF] = useState({ campaign: "Test Campaign", deliverables: "1 Reel", post_deadline: inDays(14), standard_fee: "10000", max_fee: "14000", manager_email: defaultManager });
+  const set = (k: string, v: string) => setF({ ...f, [k]: v });
+  const std = Number(f.standard_fee), max = Number(f.max_fee);
+  const problem = !f.campaign.trim() ? "Enter a campaign name." : !f.deliverables.trim() ? "Enter the deliverables." : !(std > 0 && max > 0) ? "Fees must be positive numbers." : std > max ? "The standard fee can't be above the max fee." : !EMAIL_RE.test(f.manager_email.trim()) ? "Enter the manager's email (where escalations and the summary go)." : emails.length > 40 ? "Max 40 addresses at once. Remove some from the file." : "";
+  const inp = "w-full rounded-xl border border-ink/10 px-3 py-2 text-sm outline-none focus:border-brand";
+  return (
+    <Modal close={onCancel} wide>
+      <ModalHead title="This file isn't the campaign template" close={onCancel} />
+      <div className="grid gap-5 p-5 md:grid-cols-2">
+        <div>
+          <p className="text-sm font-medium text-rose-700 dark:text-rose-300">Rejected as it is. Nothing has been sent.</p>
+          <ul className="mt-2 space-y-1 text-sm text-ink/75">{errors.slice(0, 4).map((e, i) => <li key={i}>• {e.message}</li>)}</ul>
+          <p className="mt-3 text-sm text-ink/75">The campaign needs a <b>Creators</b> sheet (with each creator&apos;s fees) and an <b>Invitations</b> sheet. <a className="underline" href="/Glowleaf_Input_Template.xlsx" download>Download the template</a>.</p>
+          <p className="mt-4 text-sm"><b>But this file has {emails.length} email address{emails.length === 1 ? "" : "es"}.</b> Fill in the missing details and we&apos;ll build the campaign from them:</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">{emails.slice(0, 8).map((e) => <span key={e} className="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-xs">{e}</span>)}{emails.length > 8 && <span className="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-xs">+{emails.length - 8} more</span>}</div>
+          {live && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"><b>Live Gmail mode is on.</b> Real emails will be sent to all {emails.length} addresses. Switch to Simulator in Settings to test safely.</p>}
+        </div>
+        <div className="space-y-2.5">
+          <label className="block text-xs text-ink/70">Campaign<input className={inp} value={f.campaign} onChange={(e) => set("campaign", e.target.value)} /></label>
+          <label className="block text-xs text-ink/70">Deliverables<input className={inp} value={f.deliverables} onChange={(e) => set("deliverables", e.target.value)} /></label>
+          <div className="grid grid-cols-3 gap-2">
+            <label className="block text-xs text-ink/70">Post deadline<input type="date" className={inp} value={f.post_deadline} onChange={(e) => set("post_deadline", e.target.value)} /></label>
+            <label className="block text-xs text-ink/70">Standard fee ₹<input inputMode="numeric" className={inp} value={f.standard_fee} onChange={(e) => set("standard_fee", e.target.value)} /></label>
+            <label className="block text-xs text-ink/70">Max fee ₹<input inputMode="numeric" className={inp} value={f.max_fee} onChange={(e) => set("max_fee", e.target.value)} /></label>
+          </div>
+          <label className="block text-xs text-ink/70">Manager email<input type="email" className={inp} value={f.manager_email} onChange={(e) => set("manager_email", e.target.value)} placeholder="where escalations and the summary go" /></label>
+          <p className="text-xs text-ink/60">Names come from the addresses (riya.kapoor@… becomes Riya Kapoor). Every creator gets the same fees and deliverables.</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink/[0.08] px-5 py-3">
+        {problem && <p className="mr-auto text-xs text-rose-700 dark:text-rose-300">{problem}</p>}
+        <button className="btn" onClick={onCancel}>Keep it rejected</button>
+        <button className="btn-primary" disabled={!!problem} onClick={() => onGo({ emails, campaign: f.campaign.trim(), deliverables: f.deliverables.trim(), post_deadline: f.post_deadline, standard_fee: std, max_fee: max, manager_email: f.manager_email.trim() })}><Send className="h-4 w-4" />{live ? `Send ${emails.length} real emails` : `Start outreach (${emails.length})`}</button>
+      </div>
     </Modal>
   );
 }

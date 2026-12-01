@@ -246,3 +246,17 @@ test("demo batches are flagged so the dashboard can say so; real uploads are not
   assert.equal((await startBatch(demoWorkbook())).demo, undefined);
   resetDb();
 });
+
+import { extractEmailList, nameFrom, workbookFromEmails } from "../lib/fromEmails";
+test("a plain list of random emails can be turned into a valid campaign", () => {
+  const one = (rows: unknown[][]) => { const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(rows), "Sheet1"); return XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer; };
+  assert.deepEqual(extractEmailList(one([["abc@gmail.com"], ["not an email"], ["XYZ123@Yahoo.com"], ["abc@gmail.com"]])), ["abc@gmail.com", "xyz123@yahoo.com"], "headerless column, filtered, lowercased, de-duplicated");
+  assert.deepEqual(extractEmailList(one([["name", "Email Address"], ["A", "a@x.com"], ["B", "bad"]])), ["a@x.com"], "finds the email column by header");
+  assert.deepEqual(extractEmailList(Buffer.from("not a workbook at all")).length, 0);
+  assert.equal(nameFrom("riya.kapoor42@x.com", 0), "Riya Kapoor"); assert.equal(nameFrom("123@x.com", 4), "Creator 5");
+  const good = { emails: ["a@x.com", "b@x.com"], campaign: "C", deliverables: "1 Reel", post_deadline: "2026-12-20", standard_fee: 10000, max_fee: 14000, manager_email: "m@x.com" };
+  const p = parseWorkbook(workbookFromEmails(good));
+  assert.ok(p.ok, JSON.stringify(p.errors)); assert.equal(p.invites.length, 2); assert.equal(p.invites[1].invite_id, "INV-002");
+  assert.ok(!parseWorkbook(workbookFromEmails({ ...good, manager_email: "" })).ok, "still needs a manager email");
+  assert.ok(!parseWorkbook(workbookFromEmails({ ...good, standard_fee: 20000 })).ok, "still enforces standard <= max");
+});

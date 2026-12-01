@@ -1,14 +1,9 @@
 import { NextResponse } from "next/server";
-import { api } from "../../../../lib/store";
-import { checkSilence } from "../../../../lib/engine";
-import { syncInbox } from "../../../../lib/inboxScanner";
+import { scanOnce } from "../../../../lib/scan";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-async function handler() {
-  try {
-    const r = await syncInbox();
-    const reminders = await checkSilence();
-    return NextResponse.json({ ok: true, ...r, silenceActions: reminders, at: Date.now() });
-  } catch (e) { return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 }); }
+/** One scan now (used by the page's 5 s ticker and the "Scan now" button). Not wrapped in api(): scanOnce takes the locks itself. */
+export async function POST() {
+  try { return NextResponse.json({ ...(await scanOnce()), at: Date.now() }); }
+  catch (e) { return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 }); }
 }
-export const POST = api(handler);

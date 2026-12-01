@@ -6,7 +6,7 @@ import type { AuditEntry, Batch, Email, State, Thread } from "../lib/types";
 export interface GoogleState { connected: boolean; email: string; client_id: string; has_secret: boolean; redirect_uri: string }
 export interface AppState {
   batch: Batch | null; emails: Email[]; settings: Record<string, string | number | boolean>; llm: boolean;
-  mode: "live" | "sim"; silence: "manual" | "2min" | "45min"; google: GoogleState; gate?: boolean; user?: string | null; audit: AuditEntry[]; ignoredCount: number;
+  mode: "live" | "sim"; silence: "manual" | "2min" | "45min"; google: GoogleState; gate?: boolean; user?: string | null; lastScanAt?: string | null; audit: AuditEntry[]; ignoredCount: number;
 }
 
 export const inr = (n: number | null | undefined) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`);

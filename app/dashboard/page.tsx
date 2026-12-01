@@ -5,8 +5,8 @@ import { AlertTriangle, ArrowRight, Bell, Bot, Command, Cpu, Download, FileDown,
 import type { State, ValidationError } from "../../lib/types";
 import { DemoDirector, useDemo } from "../demo";
 import { ThreadPane, Pipeline, inFilter, type Filter } from "../panels";
-import { Drawer, EmailStudio, Outbox, Palette, Preflight, Shortcuts } from "../studio";
-import { AppState, Confetti, CountUp, DOT, LABEL, Ring, ThemeToggle, Toasts, hms, inr, post, useTheme, useToasts } from "../ui";
+import { Drawer, EmailImport, EmailStudio, Outbox, Palette, Preflight, Shortcuts, type ImportValues } from "../studio";
+import { AppState, Confetti, CountUp, DOT, LABEL, Ring, ThemeToggle, Toasts, ago, hms, inr, post, useTheme, useToasts } from "../ui";
 
 /** 5s ticker in a Web Worker (not throttled in background tabs like setInterval); setInterval fallback. */
 function useTicker(active: boolean, fn: () => void) {
@@ -34,6 +34,7 @@ export default function Page() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<null | "drawer" | "palette" | "outbox" | "studio" | "help">(null);
+  const [imp, setImp] = useState<null | { file: File; emails: string[]; errors: ValidationError[] }>(null);
   const [pre, setPre] = useState<null | { file: File; rows: never[] }>(null);
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [syncErr, setSyncErr] = useState("");
@@ -128,14 +129,15 @@ export default function Page() {
     try {
       const fd = new FormData(); fd.append("file", f);
       const r = await (await fetch("/api/upload?dry=1", { method: "POST", body: fd })).json();
-      if (r.ok) setPre({ file: f, rows: r.rows }); else await reallyUpload(f); // failures are recorded as an aborted batch with the error report
+      if (r.ok) setPre({ file: f, rows: r.rows }); else if (r.emailList?.length) setImp({ file: f, emails: r.emailList, errors: r.errors }); else await reallyUpload(f); // failures are recorded as an aborted batch with the error report
     } finally { setBusy(false); }
   };
-  const loadDemo = async () => { if (live) { await post("/api/mode", { mode: "sim" }); push("info", "Demo data uses fake addresses, so Simulator mode is on. No real emails are sent."); } await reallyUpload(undefined, "demo"); };
+  const importEmails = (v: ImportValues) => run(async () => { await post("/api/upload/emails", v); setImp(null); setSel(null); setCampaign("all"); setFilter("All"); });
+  const loadDemo = async () => { await reallyUpload(undefined, "demo"); push("info", "Demo data uses fake addresses. Nothing real is sent, whatever the mode."); };
   const demo = useDemo({
     select: (inv) => { setSel(inv); setTab("thread"); },
     reload: load,
-    prepare: async () => { await post("/api/mode", { mode: "sim" }); await reallyUpload(undefined, "demo"); setConfetti(false); push("info", "Guided demo running in Simulator mode. No real emails are sent."); },
+    prepare: async () => { await reallyUpload(undefined, "demo"); setConfetti(false); push("info", "Guided demo: fake creators, nothing real is sent."); },
   });
 
   useEffect(() => { // landing page "Watch the guided demo" -> /dashboard?demo=1
@@ -242,7 +244,7 @@ export default function Page() {
         {(live || timerOn) && (
           <p className="mb-3 flex flex-wrap items-center gap-3 text-xs text-ink/75">
             <span className={`h-2 w-2 rounded-full ${syncErr ? "bg-rose-500" : "animate-pulse bg-emerald-500"}`} />
-            {live ? <>Autonomous scanner active · checking every 5s{lastSync ? ` · last ${Math.max(0, Math.round((now - lastSync) / 1000))}s ago` : ""}</> : <>Silence timer active ({s?.silence === "2min" ? "2 min" : "45 min"})</>}
+            {live ? <>Autonomous scanner active · checking every 5s{lastSync ? ` · last ${Math.max(0, Math.round((now - lastSync) / 1000))}s ago` : ""}{s?.lastScanAt ? ` · server scan ${ago(s.lastScanAt, now)}` : ""}</> : <>Silence timer active ({s?.silence === "2min" ? "2 min" : "45 min"})</>}
             {syncErr && <span className="text-rose-600 dark:text-rose-400">{syncErr}</span>}
             <button className="btn !py-1 !text-xs" disabled={syncing} onClick={sync}><RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> Scan now</button>
           </p>
@@ -324,6 +326,7 @@ export default function Page() {
       {modal === "studio" && <EmailStudio close={() => setModal(null)} live={live} toast={push} />}
       {modal === "help" && <Shortcuts close={() => setModal(null)} />}
       {modal === "drawer" && s && <Drawer s={s} live={live} close={() => setModal(null)} reload={load} run={run} />}
+      {imp && <EmailImport emails={imp.emails} errors={imp.errors} live={live} defaultManager={s?.google.email ?? ""} onGo={importEmails} onCancel={() => { const f = imp.file; setImp(null); reallyUpload(f); }} />}
       {pre && <Preflight rows={pre.rows} live={live} replacing={!!b} close={() => setPre(null)} preview={() => setModal("studio")} onGo={() => reallyUpload(pre.file)} />}
     </div>
   );

@@ -20,7 +20,7 @@ const empty = (): DB => ({ batch: null, emails: [], doNotContact: [], nextId: 1,
   seen: [], ignored: [], audit: [], ignoredCount: 0 });
 
 // shortcut: single in-memory copy persisted synchronously; fine for one local user, not for multi-process.
-const g = globalThis as unknown as { __db?: DB; __dirty?: boolean; __chain?: Promise<unknown> };
+const g = globalThis as unknown as { __db?: DB; __dirty?: boolean; __chain?: Promise<unknown>; __locks?: Record<string, { token: string; exp: number }> };
 const merge = (saved: Partial<DB>): DB => ({ ...empty(), ...saved, google: { ...empty().google, ...saved.google } });
 
 export function db(): DB {
@@ -51,13 +51,38 @@ export async function flush() {
   if (json.length > 900_000) json = JSON.stringify(db(), (k, v) => (k === "html" ? undefined : v)); // stay under the REST body limit
   try { await kv(["SET", KEY, json]); } catch (e) { console.error("kv save failed:", (e as Error).message); }
 }
-/** Wrap a route handler: one request at a time per instance, each loading and saving the shared state. */
+/** Run fn with the shared state to ourselves: one at a time per instance (requests and the background scanner both use this). */
+export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = (g.__chain ?? Promise.resolve()).then(fn);
+  g.__chain = run.then(() => undefined, () => undefined);
+  return run;
+}
+/** Wrap a route handler: each request loads the latest state first and saves once at the end. */
 export function api(h: (req: Request) => Promise<Response>) {
-  return (req: Request) => {
-    const run = (g.__chain ?? Promise.resolve()).then(async () => { await hydrate(); try { return await h(req); } finally { await flush(); } });
-    g.__chain = run.then(() => undefined, () => undefined);
-    return run;
-  };
+  return (req: Request) => exclusive(async () => { await hydrate(); try { return await h(req); } finally { await flush(); } });
+}
+
+// Cross-instance locks (Redis SET NX PX; in-process map when there is no Redis).
+const lockKey = (n: string) => `glowleaf:lock:${n}`;
+export async function lock(name: string, ttlMs: number): Promise<string | null> {
+  const token = crypto.randomUUID();
+  if (hasKv()) return (await kv(["SET", lockKey(name), token, "NX", "PX", ttlMs])) === "OK" ? token : null;
+  const m = (g.__locks ??= {});
+  if (m[name] && m[name].exp > Date.now()) return null;
+  m[name] = { token, exp: Date.now() + ttlMs };
+  return token;
+}
+export async function renew(name: string, token: string, ttlMs: number) {
+  if (hasKv()) { if ((await kv(["GET", lockKey(name)])) === token) await kv(["SET", lockKey(name), token, "PX", ttlMs]); return; }
+  const l = g.__locks?.[name]; if (l?.token === token) l.exp = Date.now() + ttlMs;
+}
+export async function unlock(name: string, token: string) {
+  if (hasKv()) { if ((await kv(["GET", lockKey(name)])) === token) await kv(["DEL", lockKey(name)]); return; }
+  if (g.__locks?.[name]?.token === token) delete g.__locks[name];
+}
+export async function isLocked(name: string) {
+  if (hasKv()) return (await kv(["GET", lockKey(name)])) !== null;
+  const l = g.__locks?.[name]; return !!l && l.exp > Date.now();
 }
 
 export function audit(a: Omit<import("./types").AuditEntry, "id" | "at">) {

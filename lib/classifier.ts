@@ -38,8 +38,8 @@ const SCOPE: [RegExp, string][] = [
   [/paid (ad|media|promotion|usage)|ad rights|ads? usage|run(ning)? (it )?as (an )?ads?|usage rights?|content rights?|licen[cs]e|licensing|in perpetuity|perpetual/i, "Paid ad / usage rights"],
   [/(extra|additional|more|another|add(ing)?)\s+(\d+\s+)?(reels?|stor(y|ies)|posts?|videos?|deliverables?|youtube|shorts?|tiktoks?)|raw (footage|files)|\bbundle\b/i, "Extra / out-of-brief deliverables"],
 ];
-const DECLINE = /\b(not interested|no thanks?|no thank you|pass on|i(?:'| a)?m passing|decline|unable|can'?t do|cannot|won'?t be able|not able|not available|not for me|will have to say no|unfortunately|rather not|isn'?t (a )?fit)\b|^\s*no[\s.!,]*$/i;
-const STRONG = /\b(yes|yeah|yep|yup|sure|agreed?|deal|confirm(ed)?|sounds good|works for me|happy to|i accept|accepted|let'?s do (it|this)|count me in|i'?m in|go ahead|fine by me)\b/i;
+const DECLINE = /\b(not interested|no thanks?|no thank you|pass on|i\'?ll pass|i will pass|i decline|declining|not (going|able) to (do|take|participate)|will not be (able|participating)|i(?:'| a)?m passing|decline|unable|can'?t do|cannot|won'?t be able|not able|not available|not for me|will have to say no|unfortunately|rather not|isn'?t (a )?fit)\b|^\s*no[\s.!,]*$/i;
+const STRONG = /\b(yes|yeah|yep|yup|sure|agreed?|deal|confirm(ed)?|sounds (good|great|perfect|fine)|works for me|happy to|glad to|gladly|i accept|accepted|let'?s do (it|this)|count me in|i'?m in|i'?m on board|on board|go ahead|fine by me|absolutely|definitely|of course|love to|would love to|i'?d love to)\b/i;
 const WEAK = /\b(okay|ok|fine)\b/i; // only counts as a yes in a very short reply
 const HEDGE = /\b(but|however|if|unless|depends|maybe|not sure|let me|let's see|think|check|will see|get back|first)\b/i;
 const ACCEPT = { test: (t: string) => STRONG.test(t) || (WEAK.test(t) && t.split(/\s+/).length <= 6) };

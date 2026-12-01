@@ -36,3 +36,18 @@ Notes:
 Only the Glowleaf files belong in the repo. `.gitignore` already excludes `.env*` (except `.env.example`), `data/`, `*.local`, `.vercel`, `node_modules`, `.next`. Check with `git status` before pushing; never commit credentials.
 
 See `CLAUDE.md` for the architecture and negotiation state machine.
+
+
+## HTTP API (for scripts and automated tests)
+All endpoints return JSON. No login.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/upload` | Send the campaign workbook as multipart form data (any field name, e.g. `file`) **or** as the raw request body. `200 {"status":"ACTIVE","invitations":N}` = accepted and outreach started. `422 {"status":"ABORTED","errors":[{sheet,row,field,message}],"report":"..."}` = the workbook was rejected and **nothing was sent**. `400` no file / unreadable body, `413` over 5 MB. `?dry=1` validates only. |
+| `GET /api/report` | The campaign at a glance: per-invitation `state` (`AWAITING_REPLY`, `CONFIRMED`, `DECLINED`, `NO_RESPONSE`, `ESCALATED`), `agreed_fee`, `complete`, `summary_sent`, the `summary` text (`INV-001 \| CONFIRMED \| 12000`, one line per invitation) and the `escalations` list. |
+| `POST /api/reply` | `{"invite_id":"INV-001","text":"..."}`: simulate a creator's reply (the same code path as a real Gmail reply). |
+| `POST /api/silence` | `{"invite_id":"INV-001"}` (or no body for everyone waiting): simulate a creator staying silent. |
+| `GET /api/state` | Everything: campaign, every email sent and received, audit log. |
+| `POST /api/reset` | Clear the dashboard (opt-outs are kept). |
+
+In Live Gmail mode, creators are really emailed and their real replies are read from the inbox. A server-side scanner (no browser tab needed) checks every ~5 seconds while a campaign is unfinished, applies the 45 + 45 minute silence timers, and sends the manager's `ESCALATION [INV-xxx]` and `Creator outreach summary` emails.

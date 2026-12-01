@@ -12,7 +12,7 @@ import type { Draft, Email, Thread } from "./types";
 export async function send(d: Draft, t?: Thread): Promise<Email> {
   const s = db().settings;
   const thr = t && d.subject === threadSubject(t) ? t : undefined; // only the creator conversation threads; escalations/summaries never join it, even if manager and creator share an address
-  const live = isLive();
+  const live = isLive() && !db().batch?.demo; // demo campaigns use fake addresses: never really sent
   const from = live ? db().google.connected_email : s.from || "outreach@glowleaf.local";
   const e: Email = { id: db().nextId++, at: new Date().toISOString(), direction: "out", from, ...d, smtp: "skipped", via: "sim", stateAfter: t?.state };
   db().emails.push(e);
