@@ -19,13 +19,13 @@ npm test
 
 ## Deploy to Vercel (3 steps)
 1. Push this folder to GitHub (see below), then **Import** the repo in Vercel (framework: Next.js).
-2. Set env vars: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_PASSWORD` (strongly recommended), `CRON_SECRET`, optional `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_APP_URL`.
+2. Set env vars: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`, optional `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_APP_URL`.
 3. Add the production redirect URI above in Google Cloud, deploy, open the URL and click **Connect Gmail**.
 
 Notes:
 - `vercel.json` runs `/api/cron/sync` daily (the Hobby plan limit); on Pro change the schedule to `* * * * *` for every-minute checks. The open browser tab also scans every 5s.
 - On Vercel the datastore is `/tmp/glowleaf-db.json`: ephemeral and per-instance. Fine for a demo; for durable multi-instance state swap `lib/store.ts` for a KV/Postgres store.
-- Without `APP_PASSWORD`, anyone with the URL can use the app (and send mail from the connected Gmail).
+- The app has no login: anyone with the URL can use it, including sending mail from the connected Gmail. Keep the URL private.
 
 ## Pushing to a public repo
 Only the Glowleaf files belong in the repo. `.gitignore` already excludes `.env*` (except `.env.example`), `data/`, `*.local`, `.vercel`, `node_modules`, `.next`. Check with `git status` before pushing; never commit credentials.

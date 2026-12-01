@@ -25,7 +25,6 @@ Every ~5s (Web Worker ticker in the page, plus `GET /api/cron/sync` for Vercel C
 1. Fetch **headers only**. If `From` is not in the Creators-sheet roster -> `IGNORED` audit entry, nothing else: no reply, stays UNREAD, no classifier. Mail older than the batch is ignored too.
 2. Roster sender -> claim id in `db.seen` (never reply twice), match only that sender's invitations (`[INV-XXX]`, then threadId, then awaiting), strip quotes (`quote.ts`), mark that email READ, `processCreatorReply()` (regex classifier, Haiku only if unclear) -> state machine -> Gmail reply. Terminal/opt-out threads log `LOCKED` and never reply.
 Audit log: `db.audit` (UI tab "Guardrail Audit"); `db.ignoredCount` feeds the KPI card.
-Optional `APP_PASSWORD` gates the whole app via `middleware.ts` (HTTP Basic).
 
 ## Silence timer (`engine.checkSilence`)
 `db.silence`: manual | 2min | 45min since `thread.lastOutAt`; runs inside the sync endpoint. 1st expiry = reminder, 2nd = NO_RESPONSE.
