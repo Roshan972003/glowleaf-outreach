@@ -55,10 +55,17 @@ async function doSync() {
     if (!(pageToken = r.data.nextPageToken ?? undefined)) break;
   }
 
+  // Headers for all candidates, 10 at a time. A failed fetch is skipped (and retried next scan, since it was never claimed).
+  const metas: gmail_v1.Schema$Message[] = [];
+  for (let i = 0; i < ids.length; i += 10) {
+    const got = await Promise.all(ids.slice(i, i + 10).map((id) => g.users.messages.get({ userId: "me", id, format: "metadata", metadataHeaders: ["From", "Subject", "Message-ID"] }).then((r) => r.data, () => null)));
+    metas.push(...got.filter((m): m is gmail_v1.Schema$Message => !!m));
+  }
+
   let processed = 0;
-  for (const id of ids) {
+  for (const meta of metas) {
+    const id = meta.id!;
     // GATE 1: headers only. Nothing else happens until the sender is proven to be on the Excel roster.
-    const meta = (await g.users.messages.get({ userId: "me", id, format: "metadata", metadataHeaders: ["From", "Subject", "Message-ID"] })).data;
     const sender = senderEmail(header(meta, "from")), subject = header(meta, "subject");
     const ignore = (detail: string) => { d.ignored.push(id); audit({ kind: "IGNORED", sender, subject, detail }); };
     if (!roster.has(sender)) { ignore("Sender not in Excel roster"); continue; } // untouched: no reply, still UNREAD, 0 AI tokens
@@ -66,9 +73,12 @@ async function doSync() {
 
     d.seen.push(id); // claim first: a failure must never cause a duplicate auto-reply
     const t = matchThread(batch.threads, sender, subject, meta.threadId ?? "")!;
-    const full = (await g.users.messages.get({ userId: "me", id, format: "full" })).data;
-    const text = stripQuoted(extractBody(full.payload));
-    await g.users.messages.modify({ userId: "me", id, requestBody: { removeLabelIds: ["UNREAD"] } }); // only this creator email is marked read
+    let text: string;
+    try {
+      const full = (await g.users.messages.get({ userId: "me", id, format: "full" })).data;
+      text = stripQuoted(extractBody(full.payload));
+      await g.users.messages.modify({ userId: "me", id, requestBody: { removeLabelIds: ["UNREAD"] } }); // only this creator email is marked read
+    } catch { d.seen.splice(d.seen.lastIndexOf(id), 1); continue; } // nothing was sent yet, so release the claim and retry next scan
     await processCreatorReply(t.invite_id, text, { gmailId: id, threadId: meta.threadId ?? undefined, messageId: header(meta, "message-id") || undefined, subject });
     processed++;
   }
