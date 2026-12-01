@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronUp, GripHorizontal, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { DEMO_STEPS } from "../lib/demoScript";
 import { canSpeak, hold, hush, speak } from "./narrate";
 import { post, sleep } from "./ui";
@@ -82,7 +82,29 @@ export function useDemo(opts: { select: (inv: string) => void; reload: () => Pro
   return { active, paused, setPaused, idx, pace, setPace, voice, setVoice, speaking, start, next, stop, total: DEMO_STEPS.length };
 }
 
+type Pos = { x: number; y: number };
+const POS_KEY = "gl-demo-pos";
+
 export function DemoDirector({ d, openOutbox }: { d: ReturnType<typeof useDemo>; openOutbox: () => void }) {
+  const [pos, setPos] = useState<Pos | null>(null);   // null = default dock (bottom right)
+  const [mini, setMini] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const grab = useRef<Pos | null>(null);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(POS_KEY) || "null"); if (v && typeof v.x === "number") setPos(v); } catch { /* private mode */ } }, []);
+  const clamp = useCallback((p: Pos): Pos => {
+    const w = box.current?.offsetWidth ?? 360, h = box.current?.offsetHeight ?? 200;
+    return { x: Math.min(Math.max(8, p.x), Math.max(8, window.innerWidth - w - 8)), y: Math.min(Math.max(8, p.y), Math.max(8, window.innerHeight - h - 8)) };
+  }, []);
+  useEffect(() => { // keep it on screen if the window shrinks
+    const fit = () => setPos((p) => (p ? clamp(p) : p));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [clamp]);
+  const down = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); grab.current = { x: e.clientX - r.left, y: e.clientY - r.top }; e.currentTarget.setPointerCapture(e.pointerId); };
+  const move = (e: React.PointerEvent) => { if (grab.current) setPos(clamp({ x: e.clientX - grab.current.x, y: e.clientY - grab.current.y })); };
+  const up = () => { if (grab.current) { grab.current = null; try { if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch { /* private mode */ } } };
+  const home = () => { setPos(null); try { localStorage.removeItem(POS_KEY); } catch { /* private mode */ } };
+
   if (!d.active) return null;
   const done = d.idx >= d.total, st = DEMO_STEPS[Math.min(d.idx, d.total - 1)];
   const VoiceBtn = (
@@ -91,7 +113,23 @@ export function DemoDirector({ d, openOutbox }: { d: ReturnType<typeof useDemo>;
     </button>
   );
   return (
-    <div className="pop fixed inset-x-3 bottom-4 z-30 mx-auto max-w-xl rounded-2xl border border-ink/10 bg-surface/90 p-4 shadow-2xl backdrop-blur-xl lg:left-auto lg:right-6 lg:mx-0 lg:w-[480px]">
+    <div ref={box} role="region" aria-label="Demo controls"
+      style={pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto", margin: 0, width: "min(480px, calc(100vw - 16px))" } : undefined}
+      className={`pop fixed z-30 rounded-2xl border border-ink/10 bg-surface/90 p-4 pt-2 shadow-2xl backdrop-blur-xl ${pos ? "" : "inset-x-3 bottom-4 mx-auto max-w-xl lg:left-auto lg:right-6 lg:mx-0 lg:w-[480px]"}`}>
+      <div className="mb-1 flex items-center">
+        <div role="button" tabIndex={-1} aria-label="Drag to move the demo panel (double-click to reset)" title="Drag to move · double-click to reset" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={home}
+          className="flex flex-1 cursor-grab touch-none select-none justify-center py-1 text-ink/45 hover:text-ink/70 active:cursor-grabbing"><GripHorizontal className="h-4 w-4" /></div>
+        <button className="rounded-full p-1 hover:bg-ink/5" onClick={() => setMini(!mini)} aria-label={mini ? "Expand demo panel" : "Collapse demo panel"} aria-expanded={!mini}>{mini ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
+        <button className="rounded-full p-1 hover:bg-ink/5" onClick={d.stop} aria-label="Close demo"><X className="h-4 w-4" /></button>
+      </div>
+      {mini ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm"><b className="text-brand">{done ? "Done" : `${d.idx + 1}/${d.total}`}</b> · {done ? "Every creator resolved" : st.title}</p>
+          {done ? <button className="btn-primary !py-1 !text-xs" onClick={openOutbox}><Bell className="h-3.5 w-3.5" /> Outbox</button> : <>
+            <button className="btn-primary !py-1 !text-xs" onClick={() => d.setPaused(!d.paused)} aria-label={d.paused ? "Resume" : "Pause"}>{d.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}</button>
+            <button className="btn !py-1 !text-xs" onClick={d.next} aria-label="Next step"><SkipForward className="h-3.5 w-3.5" /></button></>}
+        </div>
+      ) : <>
       <div className="mb-3 flex gap-1">{Array.from({ length: d.total }, (_, i) => <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i < d.idx ? "bg-brandbg" : i === d.idx && !done ? "animate-pulse bg-[#52B788]" : "bg-ink/10"}`} />)}</div>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -100,7 +138,6 @@ export function DemoDirector({ d, openOutbox }: { d: ReturnType<typeof useDemo>;
           <p className="mt-1 text-sm leading-snug text-ink/75">{done ? "All eight negotiations ended in a final state with zero LLM tokens, and the manager received the summary email automatically." : st.caption}</p>
           {!done && st.text && <p className="mt-2 rounded-lg bg-ink/[0.04] px-3 py-1.5 text-sm italic text-ink/80">“{st.text}”</p>}
         </div>
-        <button className="rounded-full p-1 hover:bg-ink/5" onClick={d.stop} aria-label="Close demo"><X className="h-4 w-4" /></button>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {done ? <>
@@ -113,7 +150,8 @@ export function DemoDirector({ d, openOutbox }: { d: ReturnType<typeof useDemo>;
           <div className="seg ml-auto" role="group" aria-label="Demo pace">{(["slow", "normal", "fast"] as const).map((p) => <button key={p} data-on={d.pace === p} aria-pressed={d.pace === p} onClick={() => d.setPace(p)}>{p[0].toUpperCase() + p.slice(1)}</button>)}</div>
         </>}
       </div>
-      {!done && !d.voice && <p className="mt-2 text-[11px] text-ink/60">Silent: explain it in your own words. Press → or Space for the next step; it pauses so you set the pace.</p>}
+      {!done && !d.voice && <p className="mt-2 text-[11px] text-ink/60">Silent: explain it in your own words. Press → or Space for the next step; it pauses so you set the pace. Drag the grip at the top to move this panel.</p>}
+      </>}
     </div>
   );
 }
