@@ -17,14 +17,14 @@ async function handler(req: Request) {
     try {
       const email = (await loginEmail(code, redirectUri(req))).toLowerCase();
       if (!allowedEmails().includes(email)) return res("/login?error=denied");
-      const r = res("/");
+      const r = res("/dashboard");
       r.cookies.set(COOKIE, await sign(email), cookieOpts(7 * 86400));
       return r;
     } catch { return res("/login?error=failed"); }
   }
 
   if (gateOn() && !(await verify(cookies[COOKIE]))) return go("/login"); // Gmail connect needs a signed-in user
-  const to = (q: string) => go(`/?${q}`);
+  const to = (q: string) => go(`/dashboard?${q}`);
   if (!code) return to(`auth=error&msg=${encodeURIComponent(u.searchParams.get("error") || "no code returned")}`);
   try { await completeAuth(code, state, redirectUri(req)); return to("auth=ok"); }
   catch (e) { return to(`auth=error&msg=${encodeURIComponent((e as Error).message)}`); }

@@ -50,3 +50,5 @@ One content model (`Block[]`) renders to a branded, table-based HTML part and a 
 `.github/workflows/sync.yml` pings the cron route every 5 min. One summary email goes to each distinct `manager_email` (`templates.summaries`). Uploads: 5 MB and 2000 rows per sheet max.
 
 `app/narrate.ts` + `useDemo` (`app/demo.tsx`): one demo, voice optional. Default is silent (key `gl-demo-voice`, off); Voice on speaks an intro and each step via the browser's `speechSynthesis` and waits for it (a silent engine can't stall the demo: safety timeout). Voice off = captions only, paced Slow/Normal/Fast; → / Space (or Next) claims the step and pauses auto-play so a presenter controls the pace.
+
+Routes: `/` landing (`app/page.tsx`, server component + `landing-nav.tsx`), `/dashboard` the app (`app/dashboard/page.tsx`; `?demo=1` auto-starts the guided demo), `/privacy`, `/terms`, `/login` (only when the sign-in gate is enabled). OAuth callbacks return to `/dashboard`.
