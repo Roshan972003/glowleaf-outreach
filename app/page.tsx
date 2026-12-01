@@ -151,7 +151,7 @@ export default function Page() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setModal((m) => (m === "palette" ? null : "palette")); return; }
       if (e.key === "Escape") { setModal(null); setPre(null); return; }
       if (typing) return;
-      if (demo.active && demo.presenter && (e.key === "ArrowRight" || e.key === " ")) { e.preventDefault(); demo.next(); return; }
+      if (demo.active && (e.key === "ArrowRight" || (e.key === " " && el.tagName === "BODY"))) { e.preventDefault(); demo.next(); return; }
       if (e.key === "?") { setModal("help"); return; }
       if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || !rows.length) return;
       e.preventDefault();
@@ -163,8 +163,7 @@ export default function Page() {
   });
 
   const commands = [
-    { label: "Run the guided demo (with voice)", hint: "~90 seconds", icon: Play, run: () => demo.start() },
-    { label: "Present the demo myself (silent, I advance with →)", icon: Play, run: () => demo.start(true) },
+    { label: "Run the guided demo", hint: "voice optional", icon: Play, run: () => demo.start() },
     { label: "Upload .xlsx", icon: Upload, run: () => file.current?.click() },
     { label: "Download template", icon: Download, run: () => (window.location.href = "/Glowleaf_Input_Template.xlsx") },
     { label: "Load the 8-creator demo data", icon: Users, run: () => loadDemo() },
@@ -238,7 +237,7 @@ export default function Page() {
         {!loaded && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}</div>}
         {b?.status === "ABORTED" && <ErrorPanel errors={b.errors} />}
 
-        {loaded && !b && <Hero demo={() => demo.start()} present={() => demo.start(true)} upload={() => file.current?.click()} broken={() => reallyUpload(undefined, "broken")} studio={() => setModal("studio")} />}
+        {loaded && !b && <Hero demo={() => demo.start()} upload={() => file.current?.click()} broken={() => reallyUpload(undefined, "broken")} studio={() => setModal("studio")} />}
 
         {b?.status === "ACTIVE" && (
           <>
@@ -317,7 +316,7 @@ function Kpi({ icon, tone, title, children, hover }: { icon: React.ReactNode; to
   );
 }
 
-function Hero({ demo, present, upload, broken, studio }: { demo: () => void; present: () => void; upload: () => void; broken: () => void; studio: () => void }) {
+function Hero({ demo, upload, broken, studio }: { demo: () => void; upload: () => void; broken: () => void; studio: () => void }) {
   const steps = [["1", "Upload", "Drop in your creator workbook. Every row is validated before a single email goes out."], ["2", "Outreach", "Each creator gets a personalised, branded email with the brief and the offer."], ["3", "Negotiate", "Replies are read and answered by fixed rules. No guessing, no overspending."], ["4", "Report", "The moment everyone is resolved, your manager gets a one-line-per-creator summary."]];
   const feats = [
     [ShieldCheck, "Excel-only guardrail", "Only senders on your roster are ever read or answered. Everyone else is ignored and logged."],
@@ -336,11 +335,10 @@ function Hero({ demo, present, upload, broken, studio }: { demo: () => void; pre
           <h1 className="mx-auto mt-5 max-w-2xl text-3xl font-semibold tracking-tight md:text-5xl">Creator outreach that <span className="bg-gradient-to-r from-[#52B788] to-brand bg-clip-text text-transparent">negotiates for you.</span></h1>
           <p className="mx-auto mt-3 max-w-xl text-ink/75 md:text-lg">Upload a spreadsheet. Glowleaf emails every creator, haggles within your budget, escalates the tricky asks, and reports back. Automatically.</p>
           <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-            <button className="btn-primary !px-6 !py-2.5 !text-base" onClick={demo}><Play className="h-4 w-4" /> Watch the narrated demo <ArrowRight className="h-4 w-4" /></button>
+            <button className="btn-primary !px-6 !py-2.5 !text-base" onClick={demo}><Play className="h-4 w-4" /> Watch the guided demo <ArrowRight className="h-4 w-4" /></button>
             <button className="btn !px-5 !py-2.5 !text-base" onClick={upload}><Upload className="h-4 w-4" /> Upload your .xlsx</button>
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-ink/65">
-            <button className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={present}><Play className="h-3.5 w-3.5" />Present it myself</button>
             <a className="inline-flex items-center gap-1 underline-offset-2 hover:underline" href="/Glowleaf_Input_Template.xlsx" download><Download className="h-3.5 w-3.5" />Template</a>
             <button className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={broken}><FileWarning className="h-3.5 w-3.5" />Test a broken Excel</button>
             <button className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={studio}><Mail className="h-3.5 w-3.5" />See the emails</button>

@@ -109,7 +109,7 @@ export function Palette({ commands, close }: { commands: { label: string; hint?:
 }
 
 export function Shortcuts({ close }: { close: () => void }) {
-  const rows = [["⌘ K", "Command palette"], ["↑ / ↓", "Move between creators"], ["Esc", "Close any panel"], ["→ / Space", "Next step in Presenter mode"], ["?", "This help"]];
+  const rows = [["⌘ K", "Command palette"], ["↑ / ↓", "Move between creators"], ["Esc", "Close any panel"], ["→ / Space", "Next demo step (pauses auto-play)"], ["?", "This help"]];
   return <Modal close={close}><ModalHead title="Keyboard shortcuts" close={close} /><ul className="space-y-2 p-5 text-sm">{rows.map(([k, d]) => <li key={k} className="flex items-center justify-between"><span>{d}</span><kbd className="rounded-md border border-ink/10 bg-ink/[0.04] px-2 py-0.5 font-mono text-xs">{k}</kbd></li>)}</ul></Modal>;
 }
 

@@ -2,7 +2,7 @@
 
 Autonomous micro-creator outreach and fee negotiation for Glowleaf Skincare. Upload an Excel workbook, the app validates it, emails every creator through your Gmail, reads their replies, and negotiates by deterministic rules (near-zero LLM tokens). Escalations and the final summary go to the manager.
 
-**Try it in 90 seconds:** open the app and click **Guided demo**. It loads 8 fake creators and plays every branch (yes, counter, over-ceiling, escalation, unclear, opt-out, silence) with live on-screen captions **and spoken narration** (browser text-to-speech; the Voice on/off button is on the demo panel; sound needs the tab unmuted). To present with your own voice, use **Present it myself** (or `⌘K` → Present the demo myself): it is silent and advances only when you press → or Space, then sends the manager summary. **Email Studio** shows all 9 emails as creators see them.
+**Try it in 90 seconds:** open the app and click **Guided demo**. It loads 8 fake creators and plays every branch (yes, counter, over-ceiling, escalation, unclear, opt-out, silence) with on-screen captions, then sends the manager summary. It is **silent by default**, so you can explain it in your own voice while you screen-record: press **→ / Space** (or *Next*) to take over the pace, or choose Slow / Normal / Fast. Turn **Voice on** in the demo panel for spoken narration (browser text-to-speech, tab unmuted). **Email Studio** shows all 9 emails as creators see them.
 
 **Guardrail:** only senders listed in the uploaded `Creators` sheet are ever read or answered. Every other inbox email is left untouched (still unread, no reply, no AI tokens) and logged as `IGNORED` in the Guardrail Audit Log.
 
