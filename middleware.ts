@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // Optional shared-password gate (HTTP Basic). Without it anyone with a public URL could send mail from the connected Gmail.
 export function middleware(req: NextRequest) {
   const pw = process.env.APP_PASSWORD;
-  if (!pw || req.nextUrl.pathname === "/api/cron/sync") return NextResponse.next(); // cron route checks CRON_SECRET itself
+  const open = ["/api/cron/sync", "/api/auth/google/callback"]; // cron checks CRON_SECRET; the OAuth callback is only valid with the server-issued one-time `state`
+  if (!pw || open.includes(req.nextUrl.pathname)) return NextResponse.next();
   const auth = req.headers.get("authorization") || "";
   if (auth.startsWith("Basic ")) {
     const given = atob(auth.slice(6)).split(":").slice(1).join(":");
