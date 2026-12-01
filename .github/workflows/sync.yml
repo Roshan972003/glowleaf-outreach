@@ -1,0 +1,17 @@
+# Checks the Gmail inbox and silence timers every 5 minutes, even when nobody has the app open.
+# Needs repository secret CRON_SECRET and variable APP_URL (e.g. https://your-app.vercel.app).
+name: Inbox sync
+on:
+  schedule: [{ cron: "*/5 * * * *" }]
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the sync endpoint
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$APP_URL" -a -n "$CRON_SECRET" || { echo "APP_URL / CRON_SECRET not set"; exit 1; }
+          curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/sync"

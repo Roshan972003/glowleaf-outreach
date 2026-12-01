@@ -21,13 +21,16 @@ npm test
 
 ## Deploy to Vercel (3 steps)
 1. Push this folder to GitHub (see below), then **Import** the repo in Vercel (framework: Next.js).
-2. Set env vars: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`, optional `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_APP_URL`.
+2. Set env vars: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `SESSION_SECRET`, `CRON_SECRET`, optional `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_APP_URL`.
 3. Add the production redirect URI above in Google Cloud, deploy, open the URL and click **Connect Gmail**.
 
 Notes:
 - `vercel.json` runs `/api/cron/sync` daily (the Hobby plan limit); on Pro change the schedule to `* * * * *` for every-minute checks. The open browser tab also scans every 5s.
 - Storage: with the **Upstash Redis** integration (Vercel dashboard → Storage → Create → Upstash for Redis; adds `KV_REST_API_URL` / `KV_REST_API_TOKEN`) the app state, Gmail connection and negotiations persist across deploys. Without it, Vercel falls back to `/tmp`, which resets on every deploy or cold start.
-- The app has no login: anyone with the URL can use it, including sending mail from the connected Gmail. Keep the URL private.
+- **Sign-in gate:** set `ALLOWED_EMAILS` (comma-separated Google accounts) and `SESSION_SECRET` and the whole app requires a Google sign-in from those accounts. It reuses the same OAuth client and redirect URI (sign-in asks for email only). Leave them unset for local development.
+- **Inbox scanning without a browser tab:** `.github/workflows/sync.yml` calls `/api/cron/sync` every 5 minutes (GitHub may delay runs, and pauses schedules after 60 days without repo activity). Add a repo secret `CRON_SECRET` (same value as in Vercel) and a repo variable `APP_URL`.
+- **Google stays in "testing"?** Test-mode logins expire after 7 days. Publish the OAuth app to *In production* (Google Auth Platform → Audience) to stop that; it will show an "unverified app" screen, which is fine for your own account.
+- **Light/dark:** the theme button in the header cycles light, dark and system.
 
 ## Pushing to a public repo
 Only the Glowleaf files belong in the repo. `.gitignore` already excludes `.env*` (except `.env.example`), `data/`, `*.local`, `.vercel`, `node_modules`, `.next`. Check with `git status` before pushing; never commit credentials.

@@ -1,21 +1,30 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+:root { --ink: 29 29 31; --surface: 255 255 255; --canvas: 245 245 247; --brand: 27 67 50; --brandbg: 27 67 50; --glow1: 149 213 178 / .35; --glow2: 216 243 220 / .7; color-scheme: light; }
+.dark { --ink: 245 245 247; --surface: 28 28 30; --canvas: 12 12 14; --brand: 116 198 157; --brandbg: 45 106 79; --glow1: 45 106 79 / .35; --glow2: 27 67 50 / .45; color-scheme: dark; }
 html { -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
 body {
-  background-color: #F5F5F7; color: #1D1D1F;
-  background-image: radial-gradient(900px 420px at 12% -8%, rgba(149,213,178,.35), transparent 60%), radial-gradient(800px 380px at 92% -10%, rgba(216,243,220,.7), transparent 55%);
+  background-color: rgb(var(--canvas)); color: rgb(var(--ink));
+  background-image: radial-gradient(900px 420px at 12% -8%, rgb(var(--glow1)), transparent 60%), radial-gradient(800px 380px at 92% -10%, rgb(var(--glow2)), transparent 55%);
   background-repeat: no-repeat;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  transition: background-color .25s ease, color .25s ease;
+}
+@layer base {
+  input, select, textarea { background-color: transparent; color: inherit; }
+  :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 6px; }
+  option { color: #1D1D1F; background: #fff; }
+  .dark option { color: #F5F5F7; background: #1C1C1E; }
 }
 @layer components {
-  .card { @apply rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,.04),0_12px_32px_-18px_rgba(0,0,0,.12)]; }
-  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/90 px-3 py-1 text-xs tabular-nums; }
-  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-sm font-medium transition active:scale-[.97] hover:bg-black/[0.03] disabled:opacity-50; }
-  .btn-primary { @apply inline-flex items-center gap-1.5 rounded-full bg-[#1B4332] px-4 py-1.5 text-sm font-medium text-white shadow-sm transition active:scale-[.97] hover:bg-[#245a43] disabled:opacity-50; }
-  .seg { @apply flex rounded-full bg-black/[0.05] p-0.5; }
-  .seg > button { @apply rounded-full px-3 py-1 text-xs font-medium text-black/55 transition; }
-  .seg > button[data-on="true"] { @apply bg-white text-black shadow-sm; }
+  .card { @apply rounded-2xl border border-ink/[0.08] bg-surface shadow-[0_1px_2px_rgba(0,0,0,.04),0_12px_32px_-18px_rgba(0,0,0,.14)] transition-colors; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-ink/[0.08] bg-surface/90 px-3 py-1 text-xs tabular-nums; }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-surface px-3.5 py-1.5 text-sm font-medium transition active:scale-[.97] hover:bg-ink/[0.04] disabled:opacity-50; }
+  .btn-primary { @apply inline-flex items-center gap-1.5 rounded-full bg-brandbg px-4 py-1.5 text-sm font-medium text-white shadow-sm transition active:scale-[.97] hover:bg-brandbg/90 disabled:opacity-50; }
+  .seg { @apply flex rounded-full bg-ink/[0.06] p-0.5; }
+  .seg > button { @apply rounded-full px-3 py-1 text-xs font-medium text-ink/70 transition; }
+  .seg > button[data-on="true"] { @apply bg-surface text-ink shadow-sm; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes pop { 0% { transform: scale(.92); opacity: 0; } 100% { transform: none; opacity: 1; } }
@@ -27,5 +36,5 @@ body {
 .pop { animation: pop .25s cubic-bezier(.2,.8,.2,1) both; }
 .slide-in { animation: slideIn .3s cubic-bezier(.2,.8,.2,1) both; }
 .floaty { animation: floaty 5s ease-in-out infinite; }
-.skeleton { background: linear-gradient(90deg, rgba(0,0,0,.05) 25%, rgba(0,0,0,.09) 37%, rgba(0,0,0,.05) 63%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+.skeleton { background: linear-gradient(90deg, rgb(var(--ink) / .06) 25%, rgb(var(--ink) / .11) 37%, rgb(var(--ink) / .06) 63%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

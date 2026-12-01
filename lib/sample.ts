@@ -18,6 +18,6 @@ export function sampleEmails() {
     { key: "refusal", label: "Polite refusal", when: "Still above the max fee after the one counter.", ...T.refusal(c) },
     { key: "closeout", label: "Close-out", when: "Creator declined, or stayed unclear twice.", ...T.closeout(t) },
     { key: "escalation", label: "Manager escalation", when: "Creator asked for something outside the brief.", ...T.escalation(t, "Exclusivity request", "Happy with the fee, but I'd need 3 months of category exclusivity.") },
-    { key: "summary", label: "Batch summary", when: "Every invitation reached a final state (plain text, one line each).", ...T.summary([{ ...ok, state: "CONFIRMED" }, { ...mk(), invite_id: "INV-002", state: "DECLINED" }, { ...mk(), invite_id: "INV-003", state: "NO_RESPONSE" }, { ...mk(), invite_id: "INV-004", state: "ESCALATED" }]) },
+    { key: "summary", label: "Batch summary", when: "Every invitation reached a final state (plain text, one line each).", ...T.summaries([{ ...ok, state: "CONFIRMED" }, { ...mk(), invite_id: "INV-002", state: "DECLINED" }, { ...mk(), invite_id: "INV-003", state: "NO_RESPONSE" }, { ...mk(), invite_id: "INV-004", state: "ESCALATED" }])[0] },
   ];
 }

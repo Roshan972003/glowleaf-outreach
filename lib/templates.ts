@@ -83,6 +83,12 @@ const LABEL: Record<string, string> = { NO_RESPONSE: "NO RESPONSE" };
 export function summary(threads: Thread[]): Draft {
   const lines = [...threads].sort((a, b) => a.invite_id.localeCompare(b.invite_id, undefined, { numeric: true }))
     .map((t) => `${t.invite_id} | ${LABEL[t.state] ?? t.state} |${t.state === "CONFIRMED" ? ` ${t.agreed_fee}` : ""}`);
-  // shortcut: one summary per batch goes to the first invitation's manager_email; split per manager if batches mix managers.
   return { to: threads[0].inv.manager_email, subject: "Creator outreach summary", body: lines.join("\n"), invite_id: null };
+}
+
+/** One summary per manager: each gets the lines for their own invitations only. */
+export function summaries(threads: Thread[]): Draft[] {
+  const by = new Map<string, Thread[]>();
+  for (const t of threads) { const k = t.inv.manager_email.toLowerCase(); by.set(k, [...(by.get(k) ?? []), t]); }
+  return [...by.values()].map(summary);
 }

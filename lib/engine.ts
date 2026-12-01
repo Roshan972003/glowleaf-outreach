@@ -82,5 +82,5 @@ async function maybeSummarize() {
   const b = db().batch;
   if (!b || b.summarySent || b.status !== "ACTIVE" || !b.threads.every(isTerminal)) return;
   b.summarySent = true;
-  await send(T.summary(b.threads));
+  for (const d of T.summaries(b.threads)) await send(d);
 }

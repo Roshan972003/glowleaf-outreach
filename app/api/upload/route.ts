@@ -10,6 +10,7 @@ export const maxDuration = 60;
 async function handler(req: Request) {
   const form = await req.formData();
   const f = form.get("file"), kind = form.get("kind");
+  if (f instanceof File && f.size > 5_000_000) return NextResponse.json({ error: "File too large (max 5 MB)." }, { status: 413 });
   const buf = f instanceof File ? Buffer.from(await f.arrayBuffer())
     : kind === "demo" ? demoWorkbook() : kind === "broken" ? brokenWorkbook()
     : fs.readFileSync(path.join(process.cwd(), "public", "Glowleaf_Input_Template.xlsx"));

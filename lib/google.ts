@@ -49,6 +49,19 @@ export function authUrl(redirect: string): string {
   return oauthClient(redirect).generateAuthUrl({ access_type: "offline", prompt: "consent", scope: SCOPES, state });
 }
 
+/** Sign-in-only consent (openid + email, no Gmail access). State carries a nonce that is also set as a cookie. */
+export function loginUrl(redirect: string, nonce: string): string {
+  return oauthClient(redirect).generateAuthUrl({ scope: ["openid", "https://www.googleapis.com/auth/userinfo.email"], prompt: "select_account", state: `login.${nonce}` });
+}
+export async function loginEmail(code: string, redirect: string): Promise<string> {
+  const c = oauthClient(redirect);
+  const { tokens } = await c.getToken(code);
+  const t = await c.verifyIdToken({ idToken: tokens.id_token!, audience: creds().id });
+  const p = t.getPayload();
+  if (!p?.email || !p.email_verified) throw new Error("unverified email");
+  return p.email;
+}
+
 export async function completeAuth(code: string, state: string, redirect: string) {
   const g = db().google;
   if (!g.state || state !== g.state) throw new Error("Invalid OAuth state");

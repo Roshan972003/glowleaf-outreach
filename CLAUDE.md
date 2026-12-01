@@ -44,3 +44,7 @@ One content model (`Block[]`) renders to a branded, table-based HTML part and a 
 
 ## Explainability + demo
 `Thread.why` holds the plain-English reason for the latest decision (set only in `stateMachine.ts`). `demoScript.ts` is the 12-step guided demo (8 creators from `demo.ts`) that fires every rule; `tests/engine.test.ts` asserts its final states. `POST /api/upload?dry=1` validates without storing or sending (feeds the pre-flight modal).
+
+## Sign-in gate + theme
+`middleware.ts` + `lib/session.ts`: with `ALLOWED_EMAILS` set, every page/API needs a signed `gl_session` cookie (HMAC with `SESSION_SECRET`, 7 days, email must be on the allowlist). Login = Google OAuth with `openid email` only, through the same `/api/auth/google/callback` (state `login.<nonce>` + nonce cookie; other states are the Gmail connect flow, which also requires a session). Open routes: `/login`, `/api/auth/login|logout`, the callback, `/api/cron/sync` (needs `Bearer CRON_SECRET` whenever the gate is on). Theme: CSS variables (`--ink`, `--surface`, `--canvas`, `--brand`, `--brandbg`) + Tailwind `dark:`; `useTheme()` in `app/ui.tsx` (light/dark/system, `localStorage` key `gl-theme`).
+`.github/workflows/sync.yml` pings the cron route every 5 min. One summary email goes to each distinct `manager_email` (`templates.summaries`). Uploads: 5 MB and 2000 rows per sheet max.

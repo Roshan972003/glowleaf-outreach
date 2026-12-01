@@ -152,3 +152,30 @@ test("emails: html + text parts, summary stays plain", () => {
   const raw = Buffer.from(buildRaw({ from: "a@x.com", to: "b@x.com", subject: o.subject, body: o.body, html: o.html }), "base64url").toString();
   assert.match(raw, /multipart\/alternative/); assert.match(raw, /text\/plain/); assert.match(raw, /text\/html/);
 });
+
+import { summaries } from "../lib/templates";
+import { gateOn, sign, verify } from "../lib/session";
+import { MAX_ROWS } from "../lib/validator";
+
+test("one summary per manager, each with only their invitations", () => {
+  const a = newThread(creator, inv), b = newThread(creator, { ...inv, invite_id: "INV-002", manager_email: "Other@X.com" }), c = newThread(creator, { ...inv, invite_id: "INV-003", manager_email: "other@x.com" });
+  a.state = "CONFIRMED"; a.agreed_fee = 1; b.state = "DECLINED"; c.state = "NO_RESPONSE";
+  const s = summaries([a, b, c]);
+  assert.equal(s.length, 2);
+  assert.equal(s[0].to, "m@x.com"); assert.equal(s[0].body, "INV-001 | CONFIRMED | 1");
+  assert.equal(s[1].body, "INV-002 | DECLINED |\nINV-003 | NO RESPONSE |");
+});
+
+test("session cookies: signed, expiring, allowlisted", async () => {
+  process.env.ALLOWED_EMAILS = "Me@X.com, you@x.com"; process.env.SESSION_SECRET = "s3cret";
+  assert.ok(gateOn());
+  const t = await sign("me@x.com");
+  assert.equal(await verify(t), "me@x.com");
+  assert.equal(await verify(t.slice(0, -2) + "xx"), null);                    // tampered
+  assert.equal(await verify(await sign("me@x.com", -1)), null);               // expired
+  assert.equal(await verify(await sign("eve@x.com")), null);                  // not on the allowlist
+  process.env.SESSION_SECRET = "other"; assert.equal(await verify(t), null);   // wrong secret
+  delete process.env.ALLOWED_EMAILS; assert.ok(!gateOn());
+});
+
+test("row cap exists", () => assert.equal(MAX_ROWS, 2000));

@@ -3,6 +3,7 @@ import type { Creator, Invitation, ValidationError } from "./types";
 
 const CREATOR_COLS = ["creator_id", "name", "email", "niche", "standard_fee", "max_fee"];
 const INVITE_COLS = ["invite_id", "creator_id", "campaign", "deliverables", "post_deadline", "manager_email"];
+export const MAX_ROWS = 2000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const str = (v: unknown) => (v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim());
@@ -26,6 +27,7 @@ export function parseWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Parsed {
     if (!ws) { err(name, null, "-", `Missing required sheet "${name}".`); return null; }
     const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
     const header = (XLSX.utils.sheet_to_json<string[]>(ws, { header: 1 })[0] || []).map((h) => str(h));
+    if (data.length > MAX_ROWS) { err(name, null, "-", `Too many rows (${data.length}). The limit is ${MAX_ROWS}.`); return null; }
     const missing = cols.filter((c) => !header.includes(c));
     missing.forEach((c) => err(name, 1, c, `Missing required column "${c}".`));
     return missing.length ? null : data;
