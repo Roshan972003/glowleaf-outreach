@@ -1,0 +1,16 @@
+.env
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules
+.next
+data/db.json
+next-env.d.ts
+*.tsbuildinfo
+.env.local
+.env*
+!.env.example
+data/
+*.local
+.vercel

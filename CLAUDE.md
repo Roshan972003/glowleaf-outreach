@@ -1,0 +1,41 @@
+# Glowleaf Creator Outreach — spec
+
+Next.js 15 (App Router, TS, Tailwind) + JSON datastore (`lib/store.ts`: `data/db.json` locally, `/tmp/glowleaf-db.json` when `VERCEL` is set; write failures never crash). `npm run dev`; `npm test`.
+
+## Input workbook (`public/Glowleaf_Input_Template.xlsx`)
+- `Creators`: creator_id, name, email, niche, standard_fee, max_fee
+- `Invitations`: invite_id, creator_id, campaign, deliverables, post_deadline, manager_email
+
+## Token rules
+- Everything except reply classification is deterministic TS (`validator`, `stateMachine`, `templates`). Never use an LLM for math/rules.
+- `classifier.ts`: regex fast path = 0 tokens. Haiku (`claude-haiku-4-5-20251001`, max_tokens 60) only when fast path = `unclear` AND `ANTHROPIC_API_KEY` set; input = reply text + current offer only. Exact usage tallied in `batch.tokens`.
+
+## Gatekeeper (`validator.ts`)
+Any failure => zero outbound emails, batch ABORTED, row-level error report. Checks: sheets/columns, unknown creator_id, bad creator email, bad manager_email, bad/missing fees or standard>max (plus blank/duplicate invite_id).
+
+## Emails (`mailer.ts`, `templates.ts`, `mime.ts`)
+Stored in db always. Live Gmail Mode (Gmail connected + `db.mode === "live"`) sends via Gmail API; else SMTP if configured; else simulated.
+Subjects: `[INV-XXX] ...`, except `ESCALATION [INV-XXX]` and `Creator outreach summary`. All creator mails in a thread reuse the *same* subject (Gmail needs matching subjects to thread) and carry `threadId`, `In-Reply-To`, `References` (stored per thread: `threadId`, `refs`).
+
+## Google OAuth (`google.ts`, `/api/auth/google[/callback|/disconnect]`)
+Env/UI: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; UI-saved values win over env. Redirect URI is built per request: `NEXT_PUBLIC_APP_URL` else `x-forwarded-proto`+host, + `/api/auth/google/callback`. Scopes: gmail.send, gmail.modify, userinfo.email; `access_type=offline`, `prompt=consent`. Tokens + connected_email persist in `db.google`; the OAuth client's `tokens` event saves refreshes.
+
+## Inbox scanner + Excel-only guardrail (`inboxScanner.ts`, `stateMachine.rosterOf`)
+Every ~5s (Web Worker ticker in the page, plus `GET /api/cron/sync` for Vercel Cron, optional `CRON_SECRET`) -> `syncInbox()`. Pages `is:unread in:inbox` ids, skips ids in `db.seen`/`db.ignored`, then per message:
+1. Fetch **headers only**. If `From` is not in the Creators-sheet roster -> `IGNORED` audit entry, nothing else: no reply, stays UNREAD, no classifier. Mail older than the batch is ignored too.
+2. Roster sender -> claim id in `db.seen` (never reply twice), match only that sender's invitations (`[INV-XXX]`, then threadId, then awaiting), strip quotes (`quote.ts`), mark that email READ, `processCreatorReply()` (regex classifier, Haiku only if unclear) -> state machine -> Gmail reply. Terminal/opt-out threads log `LOCKED` and never reply.
+Audit log: `db.audit` (UI tab "Guardrail Audit"); `db.ignoredCount` feeds the KPI card.
+Optional `APP_PASSWORD` gates the whole app via `middleware.ts` (HTTP Basic).
+
+## Silence timer (`engine.checkSilence`)
+`db.silence`: manual | 2min | 45min since `thread.lastOutAt`; runs inside the sync endpoint. 1st expiry = reminder, 2nd = NO_RESPONSE.
+
+## State machine (`stateMachine.ts`)
+States: AWAITING_REPLY -> CONFIRMED | DECLINED | NO_RESPONSE | ESCALATED (terminal = locked, never contacted again).
+- offer = standard_fee. Explicit yes => agreed = current_offer.
+- counter <= max_fee => accept at their fee. counter > max_fee: first => counter once at max_fee (hard ceiling); again => DECLINED.
+- out-of-brief (exclusivity, ad/usage rights, whitelisting, extra deliverables) => ESCALATED + email manager, no reply to creator.
+- unclear: ask once (clarification_used), then DECLINED.
+- silence: one reminder (reminder_used), then NO_RESPONSE.
+- opt-out => DECLINED + do_not_contact (persisted in `db.doNotContact`, honoured by later batches); no email sent.
+- When all invitations are terminal: one `Creator outreach summary` to manager, lines `INV-001 | CONFIRMED | 12000` (fee only when CONFIRMED; `NO RESPONSE` has a space).

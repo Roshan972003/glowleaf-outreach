@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html { -webkit-font-smoothing: antialiased; }
+body { background: #F5F5F7; color: #1D1D1F; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+@layer components {
+  .card { @apply rounded-2xl border border-black/[0.06] bg-white; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white px-3 py-1 text-xs tabular-nums; }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-sm font-medium transition hover:bg-black/[0.03] disabled:opacity-50; }
+  .btn-primary { @apply inline-flex items-center gap-1.5 rounded-full bg-[#1B4332] px-4 py-1.5 text-sm font-medium text-white transition hover:bg-[#245a43] disabled:opacity-50; }
+}

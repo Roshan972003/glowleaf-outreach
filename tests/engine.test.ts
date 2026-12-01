@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import * as XLSX from "xlsx";
+import { extractFee, fastClassify } from "../lib/classifier";
+import { newThread, onReply, onSilence } from "../lib/stateMachine";
+import { parseWorkbook } from "../lib/validator";
+import { summary } from "../lib/templates";
+
+const creator = { creator_id: "C001", name: "Riya Kapoor", email: "r@x.com", niche: "Skincare", standard_fee: 10000, max_fee: 14000 };
+const inv = { invite_id: "INV-001", creator_id: "C001", campaign: "Glow", deliverables: "1 Reel", post_deadline: "2026-12-15", manager_email: "m@x.com" };
+const th = () => newThread(creator, inv);
+const reply = (t = th(), text: string) => onReply(t, fastClassify(text), text);
+
+test("fee extraction", () => {
+  for (const [s, n] of [["12000", 12000], ["12,500", 12500], ["12.5k", 12500], ["₹14000", 14000], ["Rs. 9,000 please", 9000], ["1.2 lakh", 120000]] as const) assert.equal(extractFee(s), n, s);
+  assert.equal(extractFee("1 reel and 2 stories by 15 Dec 2026"), null);
+});
+
+test("classifier intents", () => {
+  assert.equal(fastClassify("Yes, happy to do it!").intent, "accept");
+  assert.equal(fastClassify("Can you do 12k?").intent, "counter");
+  assert.equal(fastClassify("Not interested, thanks").intent, "decline");
+  assert.equal(fastClassify("Please don't email me again").intent, "opt_out");
+  assert.equal(fastClassify("Would need 6 months exclusivity").scope_issue, "Exclusivity request");
+  assert.equal(fastClassify("need paid ad usage rights").intent, "out_of_scope");
+  assert.equal(fastClassify("hmm let me think").intent, "unclear");
+});
+
+test("accept locks offered fee", () => { const s = reply(th(), "Yes sure"); assert.equal(s.thread.state, "CONFIRMED"); assert.equal(s.thread.agreed_fee, 10000); });
+test("counter <= max accepted at requested fee", () => { const s = reply(th(), "I'd like 13,500"); assert.equal(s.thread.agreed_fee, 13500); });
+test("counter at exactly max accepted", () => assert.equal(reply(th(), "14000").thread.state, "CONFIRMED"));
+test("counter > max: counter once at max then decline", () => {
+  const t = th();
+  const a = reply(t, "I need 20k");
+  assert.equal(a.thread.state, "AWAITING_REPLY"); assert.equal(t.current_offer, 14000); assert.ok(t.counter_used);
+  assert.match(a.drafts[0].subject, /^\[INV-001\]/);
+  assert.equal(reply(t, "no, 18000 minimum").thread.state, "DECLINED");
+});
+test("accept after counter locks max_fee", () => { const t = th(); reply(t, "20k"); assert.equal(reply(t, "ok deal").thread.agreed_fee, 14000); });
+test("scope escalates to manager, no creator mail", () => {
+  const s = reply(th(), "Fine at 10k but I want 3 months exclusivity");
+  assert.equal(s.thread.state, "ESCALATED"); assert.equal(s.drafts.length, 1);
+  assert.equal(s.drafts[0].subject, "ESCALATION [INV-001]"); assert.equal(s.drafts[0].to, "m@x.com");
+});
+test("unclear: ask once then decline", () => {
+  const t = th();
+  assert.equal(reply(t, "hmm maybe").drafts.length, 1); assert.ok(t.clarification_used); assert.equal(t.state, "AWAITING_REPLY");
+  assert.equal(reply(t, "dunno").thread.state, "DECLINED");
+});
+test("silence: one reminder then NO_RESPONSE, then locked", () => {
+  const t = th();
+  assert.equal(onSilence(t).drafts.length, 1); assert.equal(onSilence(t).thread.state, "NO_RESPONSE");
+  assert.equal(onSilence(t).drafts.length, 0); assert.equal(reply(t, "yes").thread.state, "NO_RESPONSE");
+});
+test("opt-out blocks further contact", () => {
+  const t = th(); const s = reply(t, "stop emailing me");
+  assert.equal(s.thread.state, "DECLINED"); assert.ok(t.do_not_contact); assert.equal(s.drafts.length, 0);
+});
+test("summary format", () => {
+  const a = th(), b = newThread(creator, { ...inv, invite_id: "INV-002" }), c = newThread(creator, { ...inv, invite_id: "INV-003" });
+  reply(a, "yes"); reply(b, "not interested"); onSilence(c); onSilence(c);
+  assert.equal(summary([c, b, a]).body, "INV-001 | CONFIRMED | 10000\nINV-002 | DECLINED |\nINV-003 | NO RESPONSE |");
+});
+
+const wb = (cr: unknown[][], iv: unknown[][]) => { const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(cr), "Creators"); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(iv), "Invitations"); return XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer; };
+const CH = ["creator_id", "name", "email", "niche", "standard_fee", "max_fee"], IH = ["invite_id", "creator_id", "campaign", "deliverables", "post_deadline", "manager_email"];
+test("gatekeeper", () => {
+  assert.ok(parseWorkbook(fs.readFileSync("public/Glowleaf_Input_Template.xlsx")).ok);
+  const bad = (c: unknown[], i: unknown[]) => parseWorkbook(wb([CH, c], [IH, i]));
+  const okC = ["C1", "A", "a@b.com", "n", 10, 12], okI = ["I1", "C1", "c", "d", "x", "m@b.com"];
+  assert.ok(bad(okC, okI).ok);
+  assert.ok(!bad(okC, ["I1", "C9", "c", "d", "x", "m@b.com"]).ok);
+  assert.ok(!bad(["C1", "A", "", "n", 10, 12], okI).ok);
+  assert.ok(!bad(okC, ["I1", "C1", "c", "d", "x", ""]).ok);
+  assert.ok(!bad(["C1", "A", "a@b.com", "n", 15, 12], okI).ok);
+  assert.ok(!bad(["C1", "A", "a@b.com", "n", "abc", 12], okI).ok);
+  assert.ok(!parseWorkbook(wb([CH.slice(1)], [IH])).ok);
+});
+
+import { stripQuoted, htmlToText } from "../lib/quote";
+import { buildRaw } from "../lib/mime";
+import * as T from "../lib/templates";
+
+test("quoted text stripped", () => {
+  assert.equal(stripQuoted("12k works\n\nOn Mon, 30 Nov 2026 at 10:00, Glowleaf <g@x.com> wrote:\n> Fee offered: ₹10,000\n> reply yes"), "12k works");
+  assert.equal(stripQuoted("Yes!\n\nOn Mon, Nov 30, 2026 at 10:00 AM Glowleaf\n<g@x.com> wrote:\n> ₹10,000"), "Yes!");
+  assert.equal(stripQuoted("Sure\n> old 99999\n-- \nRiya\n9876543210"), "Sure");
+  assert.equal(stripQuoted("Okay\n-----Original Message-----\nFrom: x\nFee 50000"), "Okay");
+  assert.equal(stripQuoted("Okay\n\nFrom: Glowleaf\nSent: Monday\nTo: me\nFee 50000"), "Okay");
+  assert.equal(stripQuoted("On second thought, 12k is fine"), "On second thought, 12k is fine");
+  assert.equal(htmlToText('<div>Deal</div><div class="gmail_quote"><blockquote>₹10,000</blockquote></div>').trim(), "Deal");
+  assert.equal(fastClassify(stripQuoted("Yes\n> we offered ₹10,000 or maybe 15k")).proposed_fee, null);
+});
+
+test("mime threading + encoding", () => {
+  const raw = Buffer.from(buildRaw({ from: "a@x.com", to: "b@x.com", subject: "[INV-001] Glowleaf — Launch", body: "Hi ₹1", inReplyTo: "<m2@x>", references: ["<m1@x>", "<m2@x>"] }), "base64url").toString();
+  assert.match(raw, /In-Reply-To: <m2@x>\r\n/); assert.match(raw, /References: <m1@x> <m2@x>\r\n/);
+  assert.match(raw, /Subject: =\?UTF-8\?B\?/); assert.doesNotMatch(raw, /₹/);
+  const body = raw.split("\r\n\r\n")[1]; assert.equal(Buffer.from(body.replace(/\r\n/g, ""), "base64").toString(), "Hi ₹1");
+});
+
+test("every creator mail shares one [INV] subject", () => {
+  const t = th(); t.agreed_fee = 1;
+  const subs = [T.outreach, T.confirmation, T.counter, T.refusal, T.clarify, T.closeout, T.reminder].map((f) => f(t).subject);
+  assert.equal(new Set(subs).size, 1); assert.match(subs[0], /^\[INV-001\] /);
+});
+
+import { matchThread } from "../lib/inboxScanner";
+import { rosterOf } from "../lib/stateMachine";
+import { appOrigin } from "../lib/google";
+
+test("roster allowlist + matching stays within the sender's threads", () => {
+  const a = newThread(creator, inv);
+  const b = newThread({ ...creator, creator_id: "C2", email: "Other@X.com" }, { ...inv, invite_id: "INV-002", creator_id: "C2" });
+  const roster = rosterOf([a, b]);
+  assert.ok(roster.has("r@x.com") && roster.has("other@x.com")); assert.ok(!roster.has("news@letter.com"));
+  assert.equal(matchThread([a, b], "r@x.com", "Re: [INV-002] hi", "")?.invite_id, "INV-001"); // tag belongs to someone else: never cross over
+  assert.equal(matchThread([a, b], "other@x.com", "Re: [INV-002] hi", "")?.invite_id, "INV-002");
+  b.threadId = "T9"; assert.equal(matchThread([a, b], "other@x.com", "no tag", "T9")?.invite_id, "INV-002");
+});
+
+test("dynamic redirect origin", () => {
+  const req = (h: Record<string, string>) => new Request("http://localhost:3000/x", { headers: h });
+  assert.equal(appOrigin(req({})), "http://localhost:3000");
+  assert.equal(appOrigin(req({ "x-forwarded-proto": "https", "x-forwarded-host": "p.vercel.app" })), "https://p.vercel.app");
+  process.env.NEXT_PUBLIC_APP_URL = "https://custom.app/"; assert.equal(appOrigin(req({})), "https://custom.app"); delete process.env.NEXT_PUBLIC_APP_URL;
+});
