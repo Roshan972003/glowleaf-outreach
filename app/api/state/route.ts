@@ -20,7 +20,7 @@ async function handler(req: Request) {
     lastScanAt: db().lastScanAt ?? null,
     batch, batches: batches.map(summarize), emails, mode, silence, audit, ignoredCount, llm: !!process.env.ANTHROPIC_API_KEY,
     settings: { ...settings, pass: settings.pass ? "••••••" : "" },
-    google: { connected: isConnected(), email: google.connected_email, client_id: c.id, has_secret: !!c.secret, redirect_uri: redirectUri(req) },
+    google: { connected: isConnected(), email: google.connected_email, expired: !!google.expired, client_id: c.id, has_secret: !!c.secret, redirect_uri: redirectUri(req) },
   });
 }
 export const GET = api(handler, { readOnly: true });

@@ -72,9 +72,13 @@ export async function completeAuth(code: string, state: string, redirect: string
   const info = await google.oauth2({ version: "v2", auth: c }).userinfo.get();
   if (!tokens.refresh_token && !g.refresh_token) throw new Error("Google returned no refresh token; remove the app at myaccount.google.com/permissions and retry");
   Object.assign(g, { access_token: tokens.access_token || "", refresh_token: tokens.refresh_token || g.refresh_token, expiry_date: tokens.expiry_date || 0, connected_email: info.data.email || "" });
+  g.expired = false;
   db().mode = "live";
   save();
 }
+
+/** Google rejected the stored login (refresh token expired or revoked): flag it so the UI says "Reconnect". */
+export function noteAuthError(msg: string) { if (/invalid_grant/i.test(msg)) { db().google.expired = true; save(); } }
 
 export async function disconnect() {
   const g = db().google;

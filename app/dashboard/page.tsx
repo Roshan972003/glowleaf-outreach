@@ -232,7 +232,9 @@ export default function Page() {
             </select>
           )}
           <span className="mx-auto" />
-          {s?.google.connected ? (
+          {s?.google.connected && s.google.expired ? (
+            <a className="btn border-rose-300 text-rose-700 dark:text-rose-300" href="/api/auth/google" title="Google rejected the saved login, so no email can be sent or read until you reconnect">Gmail login expired · Reconnect</a>
+          ) : s?.google.connected ? (
             <>
               <span className="pill border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 font-medium text-emerald-800 dark:text-emerald-300 shadow-[0_0_14px_rgba(52,199,89,.3)]">
                 <span className="relative flex h-2 w-2"><span className={`${live ? "animate-ping" : ""} absolute h-2 w-2 rounded-full bg-emerald-500 opacity-70`} /><span className="h-2 w-2 rounded-full bg-emerald-500" /></span>

@@ -1,7 +1,7 @@
 import type { gmail_v1 } from "googleapis";
 import { audit, db, save } from "./store";
 import { processCreatorReply } from "./engine";
-import { gmail, isLive } from "./google";
+import { gmail, isLive, noteAuthError } from "./google";
 import { htmlToText, stripQuoted } from "./quote";
 import { isTerminal, rosterOf } from "./stateMachine";
 import { batchOf, liveBatches } from "./campaigns";
@@ -42,7 +42,7 @@ export function matchThread(threads: Thread[], sender: string, subject: string, 
 const MAX_FETCH = 50;
 let running: Promise<{ checked: number; processed: number }> | null = null;
 /** One scan at a time, even if the worker, cron and a manual click overlap. */
-export const syncInbox = () => (running ??= doSync().finally(() => { running = null; }));
+export const syncInbox = () => (running ??= doSync().catch((e) => { noteAuthError((e as Error).message); throw e; }).finally(() => { running = null; }));
 
 async function doSync() {
   const d = db();

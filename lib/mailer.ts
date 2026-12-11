@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { db, save } from "./store";
-import { gmail, isLive } from "./google";
+import { gmail, isLive, noteAuthError } from "./google";
 import { buildRaw } from "./mime";
 import { findBatch } from "./campaigns";
 import { threadSubject } from "./templates";
@@ -30,7 +30,7 @@ export async function send(d: Draft, t?: Thread, batchId?: string): Promise<Emai
       const meta = await g.users.messages.get({ userId: "me", id: e.gmailId, format: "metadata", metadataHeaders: ["Message-ID"] });
       e.messageId = meta.data.payload?.headers?.find((h) => h.name?.toLowerCase() === "message-id")?.value ?? undefined;
       if (thr) { thr.threadId ||= e.threadId; if (e.messageId) thr.refs = [...(thr.refs ?? []), e.messageId]; }
-    } catch (err) { e.smtp = "failed"; e.smtpError = String((err as Error).message).slice(0, 200); }
+    } catch (err) { e.smtp = "failed"; e.smtpError = String((err as Error).message).slice(0, 200); noteAuthError(e.smtpError); }
   } else if (s.host && s.user) {
     e.via = "smtp";
     try {

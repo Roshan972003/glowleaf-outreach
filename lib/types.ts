@@ -61,7 +61,7 @@ export interface Batch {
 export interface ValidationError { sheet: string; row: number | null; field: string; message: string }
 
 export interface Settings { host: string; port: number; secure: boolean; user: string; pass: string; from: string }
-export interface GoogleAuth { client_id: string; client_secret: string; access_token: string; refresh_token: string; expiry_date: number; connected_email: string; state: string }
+export interface GoogleAuth { client_id: string; client_secret: string; access_token: string; refresh_token: string; expiry_date: number; connected_email: string; state: string; expired?: boolean }
 export interface AuditEntry { id: number; at: string; kind: "IGNORED" | "VERIFIED" | "LOCKED"; sender: string; subject: string; invite_id?: string; detail: string }
 export type SilenceMode = "manual" | "2min" | "45min";
 export interface DB {
