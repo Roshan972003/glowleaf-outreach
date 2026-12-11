@@ -1,13 +1,16 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { api, db } from "../../../lib/store";
 import { findBatch, latestBatch, summarize } from "../../../lib/campaigns";
 import { isTerminal } from "../../../lib/stateMachine";
+import { hasWork, kickLoop, loopRunning } from "../../../lib/scan";
+import { appOrigin } from "../../../lib/google";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // a write may wait for the global lock
 
 /** One campaign at a glance, for scripts (?batch=<id>, default the newest): per-invitation outcome, escalations, the manager summary. */
 async function handler(req: Request) {
   const id = new URL(req.url).searchParams.get("batch");
+  if (hasWork()) { const origin = appOrigin(req); after(async () => { if (!(await loopRunning())) await kickLoop(origin); }); } // heartbeat: a script polling the report restarts a stopped scanner
   const batch = findBatch(id) ?? (id ? undefined : latestBatch());
   const campaigns = db().batches.map(summarize);
   if (!batch) return NextResponse.json({ status: id ? "UNKNOWN_BATCH" : "NONE", campaigns }, { status: id ? 404 : 200 });
