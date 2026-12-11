@@ -72,8 +72,11 @@ async function doSync() {
   for (const meta of metas) {
     const id = meta.id!;
     // GATE 1: headers only. Nothing else happens until the sender is proven to be on the Excel roster.
-    const sender = senderEmail(header(meta, "from")), subject = header(meta, "subject");
-    const ignore = (detail: string) => { d.ignored.push(id); audit({ kind: "IGNORED", sender, subject, detail }); };
+    const from = senderEmail(header(meta, "from")), subject = header(meta, "subject");
+    const ignore = (detail: string) => { d.ignored.push(id); audit({ kind: "IGNORED", sender: from, subject, detail }); };
+    // Same mailbox, different +tag (mail sent to squad_1+cp1@ answered from squad_1@): accepted only inside the Gmail thread we started with that creator.
+    const base = (e: string) => e.replace(/\+[^@]*@/, "@");
+    const sender = roster.has(from) ? from : threads.find((x) => x.threadId && x.threadId === meta.threadId && base(x.creator.email.toLowerCase()) === base(from))?.creator.email.toLowerCase() ?? from;
     if (!roster.has(sender)) { ignore("Sender not in Excel roster"); continue; } // untouched: no reply, still UNREAD, 0 AI tokens
     const t = matchThread(threads, sender, subject, meta.threadId ?? "")!;
     if (Number(meta.internalDate) < Date.parse(batchOf(t)?.createdAt ?? "")) { ignore("Received before this outreach batch started"); continue; }
