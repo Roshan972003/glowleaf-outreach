@@ -1,0 +1,15 @@
+# Daily check. If Gmail is disconnected or the saved login expired, this run fails and GitHub emails the repo owner.
+name: Health check
+on:
+  schedule: [{ cron: "0 6 * * *" }]
+  workflow_dispatch:
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Site up, Gmail connected, live mode
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://glowleaf-outreach-c22n.vercel.app' }}
+        run: |
+          s=$(curl --fail --silent --show-error --max-time 60 "$APP_URL/api/state")
+          echo "$s" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d["google"]; ok=g["connected"] and not g.get("expired") and d["mode"]=="live"; print("gmail connected:",g["connected"],"expired:",g.get("expired"),"mode:",d["mode"]); sys.exit(0 if ok else 1)' || { echo "Reconnect Gmail on the dashboard"; exit 1; }
