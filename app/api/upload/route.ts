@@ -7,6 +7,7 @@ import { startBatch } from "../../../lib/engine";
 import { extractEmailList } from "../../../lib/fromEmails";
 import { appOrigin } from "../../../lib/google";
 import { kickLoop } from "../../../lib/scan";
+import { saveUpload } from "../../../lib/uploads";
 import { parseWorkbook } from "../../../lib/validator";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,13 +16,13 @@ const MAX_BYTES = 5_000_000;
 const bad = (error: string, status = 400) => NextResponse.json({ status: "REJECTED", error, errors: [{ sheet: "-", row: null, field: "-", message: error }] }, { status });
 
 /** The workbook can arrive as multipart form data (any field name) or as the raw request body. `kind` only picks built-in files. */
-async function readUpload(req: Request): Promise<{ buf?: Buffer; kind?: string; tooBig?: boolean; error?: string }> {
+async function readUpload(req: Request): Promise<{ buf?: Buffer; kind?: string; name?: string; tooBig?: boolean; error?: string }> {
   const ct = req.headers.get("content-type") || "";
   try {
     if (ct.includes("multipart/form-data") || ct.includes("application/x-www-form-urlencoded")) {
       const form = await req.formData();
       const kind = String(form.get("kind") ?? "") || undefined;
-      for (const [, v] of form.entries()) if (typeof v !== "string") return v.size > MAX_BYTES ? { tooBig: true } : { buf: Buffer.from(await v.arrayBuffer()), kind };
+      for (const [, v] of form.entries()) if (typeof v !== "string") return v.size > MAX_BYTES ? { tooBig: true } : { buf: Buffer.from(await v.arrayBuffer()), kind, name: v.name };
       return { kind };
     }
     const ab = await req.arrayBuffer();
@@ -50,6 +51,7 @@ async function handler(req: Request) {
     return NextResponse.json({ ok: p.ok, errors: p.errors, rows, emailList: !p.ok && missingSheet ? extractEmailList(buf) : [] });
   }
   const batch = await startBatch(buf, builtin && (u.kind === "demo" || u.kind === "broken"));
+  if (!builtin) after(() => saveUpload(buf!, { name: u.name || "workbook.xlsx", batch_id: batch.id, status: batch.status })); // keep the original file, even if the campaign is deleted later
   if (batch.status === "ACTIVE" && !batch.demo) { const origin = appOrigin(req); after(() => kickLoop(origin)); }
   return NextResponse.json(
     { status: batch.status, batch_id: batch.id, invitations: batch.threads.length, errors: batch.errors, report: batch.report || undefined },

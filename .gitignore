@@ -14,3 +14,4 @@ next-env.d.ts
 data/
 *.local
 .vercel
+data/uploads/
