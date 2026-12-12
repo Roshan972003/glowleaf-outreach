@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as XLSX from "xlsx";
-import { extractFee, fastClassify } from "../lib/classifier";
+import { classify, extractFee, fastClassify } from "../lib/classifier";
 import { newThread, onReply, onSilence } from "../lib/stateMachine";
 import { parseWorkbook } from "../lib/validator";
 import { summary } from "../lib/templates";
@@ -307,4 +307,25 @@ test("old single-campaign saved data is migrated, not lost", async () => {
   assert.ok(db().batches[0].threads.every((t) => t.batch_id === b.id)); assert.ok(db().emails.every((e) => e.batch_id === b.id));
   assert.equal((db() as unknown as { batch?: unknown }).batch, undefined);
   resetDb();
+});
+
+test("Gemini fallback: only for unclear replies, parses the JSON, counts tokens, falls back safely", async () => {
+  const realFetch = globalThis.fetch, saved = { a: process.env.ANTHROPIC_API_KEY, g: process.env.GEMINI_API_KEY };
+  delete process.env.ANTHROPIC_API_KEY; process.env.GEMINI_API_KEY = "test-key";
+  let calls = 0, sentKey = "";
+  try {
+    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => { calls++; sentKey = String((init?.headers as Record<string, string>)["x-goog-api-key"]); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"intent":"counter","fee":9500,"scope":null}' }] } }], usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 9 } })); }) as typeof fetch;
+    const fastHit = await classify("Yes, I accept!", 8000);
+    assert.equal(calls, 0); assert.equal(fastHit.tokens, 0); // regex handled it: no AI call
+    const r = await classify("hmm let me think about what works for the budget", 8000);
+    assert.equal(calls, 1); assert.equal(sentKey, "test-key");
+    assert.equal(r.result.intent, "counter"); assert.equal(r.result.proposed_fee, 9500); assert.equal(r.tokens, 49);
+    globalThis.fetch = (async () => new Response("nope", { status: 500 })) as typeof fetch;
+    const bad = await classify("hmm let me think about what works for the budget", 8000);
+    assert.equal(bad.result.intent, "unclear"); assert.equal(bad.tokens, 0); // AI failure never breaks the flow
+  } finally {
+    globalThis.fetch = realFetch;
+    if (saved.a === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.a;
+    if (saved.g === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved.g;
+  }
 });

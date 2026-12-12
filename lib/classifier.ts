@@ -59,23 +59,38 @@ export function fastClassify(text: string): Classification {
 
 const INTENTS: Intent[] = ["accept", "counter", "decline", "unclear", "opt_out", "out_of_scope"];
 
-/** Fast path first (0 tokens); Haiku only for `unclear` when a key exists. Returns exact tokens used. */
+const PROMPT = 'Classify a creator\'s email reply to a fee offer. JSON only: {"intent":"accept|counter|decline|unclear|opt_out|out_of_scope","fee":number|null,"scope":string|null}';
+const asResult = (raw: string, tokens: number) => {
+  const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  const intent: Intent = INTENTS.includes(j.intent) ? j.intent : "unclear";
+  const fee = typeof j.fee === "number" && j.fee > 0 ? Math.round(j.fee) : null;
+  return { result: { intent, proposed_fee: fee, scope_issue: typeof j.scope === "string" ? j.scope : intent === "out_of_scope" ? "Out-of-brief request" : null } as Classification, tokens };
+};
+
+/** Is an AI fallback configured? Claude Haiku (ANTHROPIC_API_KEY) wins; Gemini (GEMINI_API_KEY) is the alternative. */
+export const llmProvider = () => (process.env.ANTHROPIC_API_KEY ? "anthropic" : process.env.GEMINI_API_KEY ? "gemini" : null);
+
+/** Fast path first (0 tokens); the AI only for `unclear` when a key exists. Returns exact tokens used. */
 export async function classify(text: string, currentOffer: number): Promise<{ result: Classification; tokens: number }> {
   const fast = fastClassify(text);
-  if (fast.intent !== "unclear" || !process.env.ANTHROPIC_API_KEY) return { result: fast, tokens: 0 };
+  const provider = llmProvider();
+  if (fast.intent !== "unclear" || !provider) return { result: fast, tokens: 0 };
+  const user = `Offer: ${currentOffer}\nReply: ${text.slice(0, 600)}`;
   try {
-    const res = await new Anthropic().messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 60,
-      system: 'Classify a creator\'s email reply to a fee offer. JSON only: {"intent":"accept|counter|decline|unclear|opt_out|out_of_scope","fee":number|null,"scope":string|null}',
-      messages: [{ role: "user", content: `Offer: ${currentOffer}\nReply: ${text.slice(0, 600)}` }],
-    });
-    const tokens = res.usage.input_tokens + res.usage.output_tokens;
-    const raw = res.content[0]?.type === "text" ? res.content[0].text : "";
-    const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
-    const intent: Intent = INTENTS.includes(j.intent) ? j.intent : "unclear";
-    const fee = typeof j.fee === "number" && j.fee > 0 ? Math.round(j.fee) : null;
-    return { result: { intent, proposed_fee: fee, scope_issue: typeof j.scope === "string" ? j.scope : intent === "out_of_scope" ? "Out-of-brief request" : null }, tokens };
+    if (provider === "gemini") {
+      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! }, signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] }, contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { maxOutputTokens: 80, temperature: 0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
+      });
+      if (!r.ok) return { result: fast, tokens: 0 };
+      const j = await r.json();
+      const u = j.usageMetadata ?? {};
+      return asResult(j.candidates?.[0]?.content?.parts?.[0]?.text ?? "", (u.promptTokenCount ?? 0) + (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0));
+    }
+    const res = await new Anthropic().messages.create({ model: "claude-haiku-4-5-20251001", max_tokens: 60, system: PROMPT, messages: [{ role: "user", content: user }] });
+    return asResult(res.content[0]?.type === "text" ? res.content[0].text : "", res.usage.input_tokens + res.usage.output_tokens);
   } catch {
     return { result: fast, tokens: 0 };
   }

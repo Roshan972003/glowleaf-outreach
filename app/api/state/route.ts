@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { api } from "../../../lib/store";
 import { db } from "../../../lib/store";
 import { findBatch, latestBatch, summarize } from "../../../lib/campaigns";
+import { llmProvider } from "../../../lib/classifier";
 import { hasWork, kickLoop, loopRunning } from "../../../lib/scan";
 import { COOKIE, gateOn, verify } from "../../../lib/session";
 import { appOrigin, creds, isConnected, redirectUri } from "../../../lib/google";
@@ -18,7 +19,7 @@ async function handler(req: Request) {
   return NextResponse.json({
     gate: gateOn(), user: gateOn() ? await verify(cookie) : null,
     lastScanAt: db().lastScanAt ?? null,
-    batch, batches: batches.map(summarize), emails, mode, silence, audit, ignoredCount, llm: !!process.env.ANTHROPIC_API_KEY,
+    batch, batches: batches.map(summarize), emails, mode, silence, audit, ignoredCount, llm: !!llmProvider(),
     settings: { ...settings, pass: settings.pass ? "••••••" : "" },
     google: { connected: isConnected(), email: google.connected_email, expired: !!google.expired, client_id: c.id, has_secret: !!c.secret, redirect_uri: redirectUri(req) },
   });
