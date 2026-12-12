@@ -78,11 +78,11 @@ export async function classify(text: string, currentOffer: number): Promise<{ re
   const user = `Offer: ${currentOffer}\nReply: ${text.slice(0, 600)}`;
   try {
     if (provider === "gemini") {
-      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! }, signal: AbortSignal.timeout(8000),
         body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] }, contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { maxOutputTokens: 80, temperature: 0, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
+          generationConfig: { maxOutputTokens: 80, temperature: 0, responseMimeType: "application/json" } }),
       });
       if (!r.ok) return { result: fast, tokens: 0 };
       const j = await r.json();

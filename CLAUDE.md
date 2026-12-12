@@ -8,7 +8,7 @@ Next.js 15 (App Router, TS, Tailwind) + JSON datastore (`lib/store.ts`: Upstash 
 
 ## Token rules
 - Everything except reply classification is deterministic TS (`validator`, `stateMachine`, `templates`). Never use an LLM for math/rules.
-- `classifier.ts`: regex fast path = 0 tokens. Haiku (`claude-haiku-4-5-20251001`, max_tokens 60) only when fast path = `unclear` AND `ANTHROPIC_API_KEY` set (or, if that is unset, Gemini via `GEMINI_API_KEY`, model `GEMINI_MODEL` default `gemini-2.5-flash`); input = reply text + current offer only. Exact usage tallied in `batch.tokens`.
+- `classifier.ts`: regex fast path = 0 tokens. Haiku (`claude-haiku-4-5-20251001`, max_tokens 60) only when fast path = `unclear` AND `ANTHROPIC_API_KEY` set (or, if that is unset, Gemini via `GEMINI_API_KEY`, model `GEMINI_MODEL` default `gemini-3.5-flash-lite`); input = reply text + current offer only. Exact usage tallied in `batch.tokens`.
 
 ## Gatekeeper (`validator.ts`)
 Any failure => zero outbound emails, batch ABORTED, row-level error report. Checks: sheets/columns, unknown creator_id, bad creator email, bad manager_email, bad/missing fees or standard>max (plus blank/duplicate invite_id).
